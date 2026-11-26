@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block content %}
+<main class="setup">
+  <header class="welcome">
+    <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
+    <h1>The Project Game</h1>
+    <p>Every skill can build a story!</p>
+  </header>
+  <form method="post" action="{{ url_for('start') }}" class="setup-form">
+    <input type="hidden" name="token" value="{{ setup_token }}">
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <fieldset class="count">
+      <legend>How many players?</legend>
+      {% for i in range(1,5) %}
+      <label><input type="radio" name="count" value="{{ i }}" {% if form.get('count','1')|int == i %}checked{% endif %}><span>{{ i }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <div class="player-setup">
+    {% for i in range(4) %}
+      <fieldset class="person person-{{ i+1 }}">
+        <legend>Player {{ i+1 }}</legend>
+        <label>Name <input type="text" name="name{{ i }}" placeholder="Your name" maxlength="32" value="{{ form.get('name' ~ i,'') }}" {% if i == 0 %}required{% endif %}></label>
+        <label>Character
+          <select name="character{{ i }}">
+          {% for name, icon in characters.items() %}<option value="{{ name }}" {% if form.get('character' ~ i) == name or (not form.get('character' ~ i) and loop.index0 == i) %}selected{% endif %}>{{ icon }} {{ name }}</option>{% endfor %}
+          </select>
+        </label>
+      </fieldset>
+    {% endfor %}
+    </div>
+    <fieldset class="field-picker">
+      <legend>Choose 4 Big Projects</legend>
+      <div class="field-list">
+      {% for field, data in fields.items() %}
+        <input type="checkbox" id="field-{{ loop.index }}" name="field" value="{{ field }}" {% if form and field in form.getlist('field') %}checked{% endif %}><label for="field-{{ loop.index }}"><span><b>{{ data[0] }}</b>{{ field }}</span></label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    {% if developer %}<label>Developer seed <input name="seed" value="{{ form.get('seed','') }}"></label>{% endif %}
+    <div class="start-bar"><span>Enter the players’ names and choose four projects.</span><button class="primary start-button" disabled>Start Game</button><button class="primary start-button">Start Game</button></div>
+  </form>
+</main>
+{% endblock %}

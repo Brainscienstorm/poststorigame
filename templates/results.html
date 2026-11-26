@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<main class="results">
+  <header><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori"><p class="confetti">✨ 🏆 ✨</p>
+  <h1>You built all four Big Projects!</h1><p>Finished in {{ g.turn }} turns.</p></header>
+  <div class="result-grid">
+  {% for result in results %}
+    <article><p class="confetti">{{ characters[g.players[loop.index0].character] }}</p><h2>{{ result.name }}</h2><h3>{{ result.award }}</h3>
+    <dl>{% for score in result.scores %}<div><dt>{{ ['Stars in finished projects','Projects built together','Distinct skills + fields','Builder points'][loop.index0] }}</dt><dd>{{ score }}</dd></div>{% endfor %}</dl></article>
+  {% endfor %}
+  </div>
+  <details><summary>Game History</summary><ol>{% for entry in g.history %}<li>{{ entry.text }}</li>{% endfor %}</ol></details>
+  {% if metrics %}<details><summary>Developer playtest metrics</summary><dl>{% for label,value in metrics.items() %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
+  <form method="post" action="{{ url_for('play') }}"><input type="hidden" name="token" value="{{ g.token }}"><input type="hidden" name="revision" value="{{ g.revision }}"><button class="primary" name="action" value="reset">New Game</button></form>
+</main>
+{% endblock %}

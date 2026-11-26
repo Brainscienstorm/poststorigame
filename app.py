@@ -1,0 +1,305 @@
+"""Local pass-and-play Flask application."""
+import json
+import os
+from pathlib import Path
+from secrets import token_hex
+from threading import RLock
+from time import sleep
+
+from flask import Flask, abort, redirect, render_template, request, url_for
+
+import game as rules
+
+
+def create_app(save_path=None, developer=False):
+    app = Flask(__name__)
+    path = Path(save_path or os.environ.get('POSTSTORI_SAVE', Path(app.instance_path) / 'active.json'))
+    developer = developer or os.environ.get('POSTSTORI_DEV') == '1'
+    lock = RLock()
+    results = None
+    setup_token = token_hex(24)
+    app.jinja_env.globals.update(fields=rules.FIELDS, characters=rules.CHARACTERS,
+                                 awards=rules.AWARDS, board=enumerate, icons=rules.ICONS,
+                                 skill=rules.skill, requirements=rules.requirements,
+                                 project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements)
+
+    @app.after_request
+    def no_cache(response):
+        if request.endpoint != 'static':
+            response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    def load():
+        if path.exists():
+            state = json.loads(path.read_text(encoding='utf-8'))
+            if state['version'] == 1:
+                upgrade_game(state)
+            if state['version'] == 2:
+                upgrade_complete_builds(state)
+                save(state)
+            return state
+        return results
+
+    def save(state):
+        nonlocal results
+        rules.validate(state)
+        if state['phase'] == 'finished':
+            path.unlink(missing_ok=True)
+            results = state
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_suffix('.tmp')
+            temp.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+            # On Windows a scanner can briefly open either file without delete sharing.
+            for attempt in range(4):
+                try:
+                    temp.replace(path)
+                    break
+                except PermissionError:
+                    if attempt == 3:
+                        raise
+                    sleep(0.025 * (attempt + 1))
+
+    def page(state, error=None, form=None):
+        if state is None:
+            return render_template('setup.html', error=error, setup_token=setup_token,
+                                   form=form or {}, developer=developer)
+        if state['phase'] == 'finished':
+            return render_template('results.html', g=state, results=rules.award_results(state),
+                                   metrics=rules.playtest_metrics(state) if developer else None)
+        positions = {i: [] for i in range(36)}
+        for p, person in enumerate(state['players']):
+            positions[person['position']].append((p, person))
+        cells = []
+        for i, label in enumerate(rules.BOARD):
+            if i < 10:
+                row, col = 1, i + 1
+            elif i < 19:
+                row, col = i - 8, 10
+            elif i < 28:
+                row, col = 10, 28 - i
+            else:
+                row, col = 37 - i, 1
+            cells.append(dict(i=i, label=label, row=row, col=col, players=positions[i]))
+        summaries = {}
+        for field in state['fields']:
+            summaries[field] = []
+            for number in (1, 2):
+                slots = state['projects'].get(f'{field}|{number}')
+                if slots is None and number == 2:
+                    continue
+                slots = slots or [None] * rules.PROJECT_SIZE
+                totals = {p: sum(slot is not None and slot['owner'] == p for slot in slots)
+                          for p in range(len(state['players']))}
+                summaries[field].append(dict(number=number, slots=slots, totals=totals,
+                                              missing=state['missing'].get(f'{field}|{number}', []),
+                                              filled=sum(slot is not None for slot in slots)))
+        return render_template('board.html', g=state, error=error, cells=cells,
+                                summaries=summaries, controls=rules.controls(state),
+                               developer=developer, event_types=dict.fromkeys(rules.EVENTS),
+                               metrics=rules.playtest_metrics(state) if developer else None)
+
+    @app.get('/')
+    def home():
+        with lock:
+            return page(load())
+
+    @app.post('/start')
+    def start():
+        nonlocal results, setup_token
+        with lock:
+            if request.form.get('token') != setup_token:
+                abort(403)
+            if path.exists() or results is not None:
+                return redirect(url_for('home'), code=303)
+            form = request.form
+            try:
+                count = int(form.get('count', '1'))
+                rules.require(1 <= count <= 4, 'Choose one to four players.')
+                players = [(form.get(f'name{i}', ''), form.get(f'character{i}', '')) for i in range(count)]
+                seed = (form.get('seed') if developer else None) or token_hex(12)
+                state = rules.new_game(players, form.getlist('field'), seed)
+                state['token'] = token_hex(24)
+                save(state)
+            except (ValueError, rules.RuleError) as error:
+                return page(None, str(error), form), 400
+            setup_token = token_hex(24)
+            return redirect(url_for('home'), code=303)
+
+    @app.post('/play')
+    def play():
+        nonlocal results
+        with lock:
+            state = load()
+            if state is None:
+                return redirect(url_for('home'), code=303)
+            if request.form.get('token') != state['token']:
+                abort(403)
+            if request.form.get('revision') != str(state['revision']):
+                return redirect(url_for('home'), code=303)
+            action = request.form.get('action', '')
+            if action == 'reset':
+                path.unlink(missing_ok=True)
+                results = None
+                return redirect(url_for('home'), code=303)
+            try:
+                if action.startswith('dev_') and developer:
+                    developer_command(state, action, request.form)
+                else:
+                    state.update(movement=[], switched=False)
+                    choice = request.form.get('choice')
+                    rules.command(state, action, int(choice) if choice is not None else None,
+                                  card=request.form.get('card'))
+                state['revision'] += 1
+                save(state)
+            except (ValueError, rules.RuleError) as error:
+                return page(load(), str(error)), 400
+            return redirect(url_for('home'), code=303)
+
+    return app
+
+
+def upgrade_game(state):
+    """Keep the active players, cards, and valid contributions from a V1 save."""
+    for key, old_slots in state['projects'].items():
+        field = key.split('|')[0]
+        slots = [None] * rules.PROJECT_SIZE
+        for slot in filter(None, old_slots):
+            target = next((i for i, occupied in enumerate(slots)
+                           if not occupied and rules.fits(state, field, i, slot['card'])), None)
+            if target is None:
+                rules.return_card(state, slot['card'])
+            else:
+                slots[target] = slot
+        state['projects'][key] = slots
+    state.update(version=2, missing={}, movement=[], switched=False, revision=state['revision'] + 1)
+    if state['prompt']:
+        option = state['prompt']['options'][0][1]
+        command = option[0]
+        if command in ('draw_pile', 'make_room'):
+            state['prompt'] = None
+            rules.draw_prompt(state, option[1], option[2])
+            if command == 'draw_pile':
+                rules.spend(state)
+            rules.advance(state)
+        elif command in ('build_do', 'withdraw', 'transfer', 'exchange', 'consent'):
+            state['prompt'] = None
+            if command == 'transfer':
+                source = state['event']['history_index']
+                options = rules.event_options(state, 'mine')
+                player = state['active']
+                if options:
+                    rules.prompt(state, f'{rules.name(state, player)}, choose whose stars to take', [
+                        [f'{rules.project_name(key)} · {rules.name(state, partner)}',
+                         ['transfer', key, partner, player]]
+                        for key in options
+                        for partner in sorted(rules.owners(state['projects'][key]) - {player})
+                    ], state['event']['title'])
+                else:
+                    state['discard'].append(state['event']['id'])
+                    state['event'] = None
+                    state['queue'] = [entry for entry in state['queue'] if entry[0] != 'event_done']
+                    state['history'] = state['history'][:source]
+                    rules.start_event(state)
+            rules.advance(state)
+    rules.log(state, 'Projects now use two project skills, Money Skill, and Management Skill.')
+    rules.finish_if_complete(state)
+    if state['phase'] == 'finished':
+        if state['event']:
+            state['discard'].append(state['event']['id'])
+            state['event'] = None
+        # Preserve any two-card reveal already in progress before dropping its prompt.
+        if state['prompt'] and state['prompt']['options'][0][1][0] == 'keep':
+            for card in state['prompt']['options'][0][1][2:]:
+                rules.return_card(state, card)
+        state.update(prompt=None, queue=[])
+    rules.advance_turn_if_needed(state)
+
+
+def upgrade_complete_builds(state):
+    removed = [key for key, slots in state['projects'].items() if not all(slots)]
+    for key in removed:
+        slots = state['projects'].pop(key)
+        for slot in filter(None, slots):
+            player = slot['contributor']
+            card = slot['card']
+            if len(rules.hand(state, player)) < rules.CAP:
+                rules.hand(state, player).append(card)
+                destination = f"{rules.name(state, player)}’s hand"
+            else:
+                rules.return_card(state, card)
+                destination = 'the supply'
+            rules.log(state, f'{rules.skill(state, card)} from {rules.project_name(key)} returned to {destination}.')
+    for field in state['fields']:
+        first, second = f'{field}|1', f'{field}|2'
+        if first not in state['projects'] and second in state['projects']:
+            state['projects'][first] = state['projects'].pop(second)
+
+    state.update(version=3, missing={}, revision=state['revision'] + 1)
+    if state['prompt']:
+        options = state['prompt']['options']
+        first_option = options[0][1][0]
+        if state['phase'] == 'actions' and first_option in ('build_target', 'build_do', 'withdraw', 'build_list'):
+            rules.show_build_list(state)
+        elif first_option == 'transfer' and removed:
+            if state['event']:
+                state['deck'].append(state['event']['id'])
+                state['event'] = None
+                state['queue'] = [entry for entry in state['queue'] if entry[0] != 'event_done']
+            state['prompt'] = None
+            rules.start_event(state)
+            rules.advance(state)
+    rules.advance_turn_if_needed(state)
+
+
+def developer_command(state, action, form):
+    rules.require(not state['prompt'] and state['phase'] != 'finished', 'Finish the current choice first.')
+    p = state['active']
+    if action == 'dev_move':
+        position = int(form.get('position', '0'))
+        rules.require(0 <= position < 36)
+        state['players'][p]['position'] = position
+    elif action == 'dev_event':
+        state.update(phase='landing', actions=rules.ACTIONS, queue=[['actions']])
+        rules.start_event(state, form.get('event'))
+        rules.advance(state)
+    elif action == 'dev_skill':
+        card = form.get('card')
+        pile = state['cards'].get(card, {}).get('pile')
+        rules.require(pile is not None and card in state['piles'][pile], 'That card is no longer in supply.')
+        rules.require(len(rules.hand(state, p)) < rules.CAP, 'The active player has a full hand.')
+        state['piles'][pile].remove(card)
+        rules.receive(state, p, card)
+    elif action == 'dev_shared':
+        rules.require(len(state['players']) > 1, 'A shared project needs two players.')
+        field = form.get('field')
+        key = f'{field}|1'
+        rules.require(field in state['fields'] and key not in state['projects'], 'Choose an unstarted project.')
+        selected = []
+        count = rules.PROJECT_SIZE if form.get('complete') else 3
+        for i in range(count):
+            pile = field if i < 2 else rules.GENERAL
+            card = next((c for c in state['piles'][pile]
+                         if c not in selected and rules.fits(state, field, i, c)), None)
+            rules.require(card is not None, 'This scenario needs the matching cards in supply.')
+            selected.append(card)
+        slots = [None] * rules.PROJECT_SIZE
+        for i, card in enumerate(selected):
+            state['piles'][state['cards'][card]['pile']].remove(card)
+            player = (p + i % 2) % len(state['players'])
+            slots[i] = dict(card=card, owner=player, contributor=player)
+        state['projects'][key] = slots
+        rules.log(state, f'Developer scenario added {rules.project_name(key)}.')
+        rules.finish_if_complete(state)
+    elif action == 'dev_round':
+        state['round'] += 1
+        state['turn'] += len(state['players'])
+    else:
+        raise rules.RuleError('Unknown developer control.')
+    rules.validate(state)
+
+
+app = create_app()
+
+if __name__ == '__main__':
+    app.run(host='127.0.0.1', port=int(os.environ.get('PORT', '5000')))

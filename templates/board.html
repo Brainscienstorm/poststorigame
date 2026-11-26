@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% macro identity() %}
+<input type="hidden" name="token" value="{{ g.token }}">
+<input type="hidden" name="revision" value="{{ g.revision }}">
+{% endmacro %}
+{% macro player_panel(person, index, active=false, side='') %}
+<section class="player-panel {{ side }}{% if active %} active{% endif %}">
+  <div class="player-title"><span class="avatar p{{ index }}">{{ characters[person.character] }}</span><div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ g.actions }} {{ 'move' if g.actions == 1 else 'moves' }} left{% else %}Your turn{% endif %}</span>{% else %}<span>{{ person.hand|length }} skills</span>{% endif %}</div></div>
+  {% if not active %}<details class="peek"><summary>Skills</summary>{% endif %}
+  {% set can_request = not active and not controls.trade and g.players[g.active].hand %}
+  {% if can_request %}<form method="post" action="{{ url_for('play') }}" class="hand">{{ identity() }}<input type="hidden" name="action" value="request_skill">{% else %}<div class="hand">{% endif %}
+    {% for card in person.hand %}{% set pile = g.cards[card].pile %}
+    {% if can_request %}<button class="skill-card trade-card" name="card" value="{{ card }}" aria-label="Ask {{ person.name }} for {{ skill(g,card) }}">{% else %}<div class="skill-card">{% endif %}
+    <span>{{ fields[pile][0] if pile in fields else ('🪙' if skill(g,card) == 'Money Skill' else '📋') }}</span><strong>{{ skill(g,card) }}</strong><small>{{ pile if pile in fields else 'All Big Projects' }}</small>
+    {% if can_request %}</button>{% else %}</div>{% endif %}
+    {% else %}<p>No free skills yet.</p>{% endfor %}
+  {% if can_request %}</form>{% else %}</div>{% endif %}
+  {% if not active %}</details>{% endif %}
+  {% if active %}
+  <form class="turn-controls" method="post" action="{{ url_for('play') }}">
+    {{ identity() }}
+    {% for action, title in [('roll','🎲 Roll'),('draw','🃏 Draw'),('build','🧱 Build'),('trade','🤝 Trade')] %}
+      <div><button name="action" value="{{ action }}" {% if controls[action] %}disabled aria-describedby="reason-{{ action }}"{% endif %}>{{ title }}</button>
+      {% if controls[action] %}<small class="sr-only" id="reason-{{ action }}">{{ controls[action] }}</small>{% endif %}</div>
+    {% endfor %}
+  </form>
+  {% endif %}
+</section>
+{% endmacro %}
+{% block content %}
+<main class="game"{% if g.prompt %} inert{% endif %}>
+  <header class="game-header"><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
+    <span class="turn-banner {{ 'new-turn' if g.switched }}" role="status">{{ characters[g.players[g.active].character] }} {{ g.players[g.active].name }}’s turn</span>
+    <div class="header-actions">
+      <details class="history"><summary>Game History</summary><div class="history-sheet"><ol>{% for entry in g.history %}<li><small>Turn {{ entry.turn }}</small> {{ entry.text }}</li>{% endfor %}</ol></div></details>
+      <details class="end-game"><summary>End Game</summary>
+        <div class="history-sheet"><p>End this game and clear its save?</p>
+        <form method="post" action="{{ url_for('play') }}">{{ identity() }}<button class="danger" name="action" value="reset">Yes, end this game</button></form></div>
+      </details>
+    </div>
+  </header>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="table {{ 'turn-switch' if g.switched and g.players|length > 1 }}" data-players="{{ g.players|length }}">
+    {% for offset in range(1,g.players|length) %}
+    {% set p = (g.active + offset) % (g.players|length) %}
+    {{ player_panel(g.players[p], p, false, ['east','north','west'][offset-1]) }}
+    {% endfor %}
+    <section class="board" aria-label="PostStori board">
+    {% for cell in cells %}
+      <div class="square {{ cell.label|lower|replace(' ','-') }}" style="grid-area:{{ cell.row }}/{{ cell.col }}" title="{{ cell.label }} · {{ cell.i }}" aria-label="Square {{ cell.i }} · {{ cell.label }}">
+        <span class="square-icon">{{ icons[cell.label] }}</span>
+        <span class="square-name">{{ cell.label if cell.label != 'Neutral' else '' }}</span>
+        <div class="markers">
+        {% for p, person in cell.players %}<span class="marker p{{ p }} {{ 'moving' if p == g.active and g.movement else '' }}" style="--steps:{{ g.die or 0 }}" title="{{ person.name }}" aria-label="{{ person.name }}">{{ characters[person.character] }}</span>{% endfor %}
+        </div>
+        {% if g.movement and cell.i in g.movement[:-1] %}
+        <span class="marker trail p{{ g.active }}" style="--position:{{ g.movement.index(cell.i) }}" aria-hidden="true">{{ characters[g.players[g.active].character] }}</span>
+        {% endif %}
+      </div>
+    {% endfor %}
+    <div class="board-center">
+      <div class="project-grid">
+      {% for field, instances in summaries.items() %}
+      <article class="project field-{{ field|lower|replace(' ','-') }}">
+        <h2><span>{{ fields[field][0] }}</span> {{ field }}</h2>
+        {% for project in instances %}
+          <details class="project-details">
+          <summary><span>Project {{ project.number }}</span><span class="progress" aria-label="{{ project.filled }} of {{ project_size }} skills added">{% for slot in project.slots %}<span class="{{ 'complete' if slot else '' }}">{{ '★' if slot else '○' }}</span>{% endfor %}</span></summary>
+          <div class="slots">
+          <p>{{ field }} skills include {{ fields[field][1:]|join(', ') }}.</p>
+          {% for slot in project.slots %}
+            <div class="step"><strong>{{ skill(g,slot.card) if slot else requirements(field)[loop.index0] }}</strong>
+            {% if slot %}<small>Built by {{ g.players[slot.contributor].name }} · ★ {{ g.players[slot.owner].name }}</small>{% else %}<small>{{ 'Missing skill' if loop.index0 in project.missing else 'Open slot' }}</small>{% endif %}</div>
+          {% endfor %}
+          {% for player,total in project.totals.items() if total %}
+          <p class="stars">{{ g.players[player].name }} · {{ total }} of {{ project_size }} ★{% if project.filled == project_size %} · {{ total*100//project_size }}%{% endif %}</p>
+          {% endfor %}
+          </div>
+          </details>
+        {% endfor %}
+      </article>
+      {% endfor %}
+      </div>
+      <div class="dice-area {{ 'dice-pause' if g.phase == 'dice' }}" aria-label="Die">
+        {% if g.die %}
+        <div class="die-face" aria-label="Die shows {{ g.die }}">
+          {% for cell in range(1,10) %}<span class="{{ 'pip' if cell in {1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]}[g.die] else '' }}"></span>{% endfor %}
+        </div>
+        <b class="die-number" aria-hidden="true">{{ g.die }}</b>
+        {% else %}<span class="ready-die" aria-hidden="true">🎲</span>{% endif %}
+        {% if g.phase == 'dice' %}
+        <form method="post" action="{{ url_for('play') }}">{{ identity() }}<button class="primary" name="action" value="dice_continue" autofocus>Continue</button></form>
+        {% endif %}
+      </div>
+    </div>
+    </section>
+    {{ player_panel(g.players[g.active], g.active, true, 'south') }}
+  </div>
+  {% if developer %}
+  <details class="developer"><summary>Developer playtest tools</summary>
+    <p>Seed {{ g.seed }} · RNG {{ g.rng }}</p>
+    <dl>{% for label,value in metrics.items() %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+    <form method="post" action="{{ url_for('play') }}">{{ identity() }}
+      <label>Board square <input name="position" type="number" min="0" max="35" value="0"></label><button name="action" value="dev_move">Move player</button>
+      <label>Life Event <select name="event">{% for event in event_types %}<option>{{ event }}</option>{% endfor %}</select></label><button name="action" value="dev_event">Trigger Life Event</button>
+      <label>Supply card <select name="card">{% for pile,cards in g.piles.items() %}{% for card in cards %}<option value="{{ card }}">{{ pile }} · {{ skill(g,card) }} · {{ card|int + 1 }}</option>{% endfor %}{% endfor %}</select></label><button name="action" value="dev_skill">Give skill</button>
+      <label>Project <select name="field">{% for field in g.fields %}<option>{{ field }}</option>{% endfor %}</select></label><label><input type="checkbox" name="complete"> Finished</label><button name="action" value="dev_shared">Create shared project</button>
+      <button name="action" value="dev_round">Advance round</button>
+    </form>
+    <p>Card locations, deck and ownership invariants checked on every save.</p>
+  </details>
+  {% endif %}
+</main>
+{% if g.prompt %}
+<section class="overlay">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
+    {% if g.event %}<p class="event-label">⚡ Life Event Card</p>{% endif %}
+    {% if g.prompt.detail %}<p class="prompt-detail">{{ g.prompt.detail }}</p>{% endif %}
+    <h2 id="prompt-title">{{ g.prompt.title }}</h2>
+    {% if g.prompt.project %}
+    {% set field = g.prompt.project.split('|')[0] %}
+    <section class="build-guide" aria-label="Skills needed to build">
+      <h3>What you need</h3>
+      <ul>
+      {% for row in build_requirements(g, g.prompt.project) %}
+        <li><strong>{{ row.label }}</strong>
+          <span>{% if row.matching %}You have {{ row.matching|join(', ') }}{% endif %}{% if row.matching and row.needed %} · {% endif %}{% if row.needed %}{{ row.needed }} to find{% endif %}</span>
+        </li>
+      {% endfor %}
+      </ul>
+      <p><strong>{{ field }} skills</strong> {{ fields[field][1:]|join(', ') }}</p>
+    </section>
+    {% if g.prompt.options|selectattr('1.0','equalto','build_do')|list %}<h3 class="build-ready">You’re ready to build!</h3>
+    {% else %}<p class="build-ready">Collect all four skills in your hand to build.</p>{% endif %}
+    {% endif %}
+    {% if g.prompt.card %}<p class="revealed-card">{{ g.prompt.card }}</p>{% endif %}
+    {% if g.prompt.changes %}<ul class="event-changes">{% for change in g.prompt.changes %}<li>{{ change }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post" action="{{ url_for('play') }}" class="choices">
+      {{ identity() }}<input type="hidden" name="action" value="choose">
+      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if loop.first %}autofocus{% endif %}>{{ label }}</button>{% endfor %}
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

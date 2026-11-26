@@ -1,0 +1,11 @@
+# PostStori implementation notes
+
+- The Flask/Python constraint replaces the handoff’s React, TypeScript, Vite, and localStorage design. Dynamic screens use server-rendered forms, with CSS for setup and animation.
+- Games are shared on one local machine through one active save. Completed results live only in process memory until a new game or shutdown.
+- Every project takes two physical cards from its field, one Money Skill, and one Management Skill. The two field cards may be different skills or two copies of the same skill. A Build move uses all four cards from one player’s hand and completes the project.
+- Each committed card is one of four ownership stars. An unfinished project’s contributions are vulnerable to skill loss until the whole project is finished. Team Player counts completed projects with multiple contributors. Builder awards one point per contributed skill plus two per finished project the player helped build.
+- All draws sample the remaining physical supply. Trades use skills in another player's hand. Change Plans still exchanges for a random skill from a different field or the general supply.
+- On first load, an older save converts to the new recipe. Completed projects keep their valid contributions and ownership. Cards from incomplete projects return to their contributors’ hands, with overflow returned to the supply.
+- Skills labeled “Building Engines” in the Car Factory and Airplane piles keep their original specialization for building. Named Skill events match the displayed skill name across the active piles.
+- For a lap and square effect on the same roll, resolve the lap reward first.
+- Award ties follow setup player order and the award order in the specification. A solo player sees their achievements without a competitive category.
