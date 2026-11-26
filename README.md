@@ -1,0 +1,42 @@
+# PostStori — The Project Game
+
+A local, 1–4 player pass-and-play board game. The app uses Flask, Python, and HTML/CSS. It includes the supplied PostStori logo.
+
+## Run it in VS Code on Windows
+
+Open this folder in VS Code, then run these commands in its terminal. Install Python 3.11 or newer if the `py` command is unavailable.
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+Open [PostStori](http://127.0.0.1:5000/) in a browser. Press Ctrl+C in the terminal to stop the app. To test it, run `.\.venv\Scripts\python.exe -m unittest -v`.
+
+## Play
+
+Choose one to four players and four Big Projects. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
+
+Open another player's Skills list and pick the card you want. Choose a skill to offer, then let the other player accept or decline. You can also use Trade to browse the available skills. Use End Game to leave early and clear the save after confirming.
+
+Every project takes any two skills from its field, one Money Skill, and one Management Skill. One player must have all four cards in their hand to build it in a single move. Open a project to see its skills and ownership stars. Finish one instance in each of your four fields to end the game.
+
+The app saves one active game on this computer. Refreshing or restarting the app resumes the current turn and any choice in progress. The active save is deleted at completion. The results stay available until you start a new game or stop Flask.
+
+## Playtest controls
+
+In PowerShell, set `$env:POSTSTORI_DEV = '1'` before running the app. This adds an optional seed at setup and a separate playtest panel for moving the active player, giving a supply card, creating a shared project, triggering an eligible event, and advancing the round. Every save checks card, project, ownership, and Life Event deck invariants. Set the variable to `0` for normal play.
+
+## GitHub and Render
+
+Use this folder as the root of a GitHub repository. Connect the repository to a Render Python Web Service with these settings.
+
+| Setting | Value |
+| --- | --- |
+| Build command | `pip install -r requirements.txt gunicorn` |
+| Start command | `gunicorn --workers 1 --bind 0.0.0.0:$PORT app:app` |
+| Persistent disk mount | `/var/data` |
+| Environment variable | `POSTSTORI_SAVE=/var/data/active.json` |
+
+The disk requires a paid web service. It preserves the active JSON save through restarts and redeploys without a database. A free service can run the app, but its temporary save can disappear on a restart, redeploy, or idle spin-down. Each deployment serves one shared game. Anyone with access to an unprotected deployment can open and act on that game. [Render Flask guide](https://render.com/docs/deploy-flask) · [Persistent disks](https://render.com/docs/disks)
