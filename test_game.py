@@ -152,6 +152,7 @@ class RulesTests(unittest.TestCase):
 
     def test_flexible_projects_use_any_two_school_skills(self):
         g = game()
+        g['game_length'] = 'full'
         clear_hands(g)
         for p, school_skills in enumerate([('Math', 'Writing'), ('Teaching', 'Reading')]):
             for exact in school_skills:
@@ -168,7 +169,7 @@ class RulesTests(unittest.TestCase):
         self.assertFalse(any('Project 3' in label for label, _ in r.build_options(g, 1)))
         r.validate(g)
 
-    def test_players_cannot_pool_incomplete_hands_to_build(self):
+    def test_two_players_build_atomically_only_with_consent(self):
         g = game()
         clear_hands(g)
         money = give(g, 0, r.GENERAL, 'Money Skill')
@@ -182,6 +183,39 @@ class RulesTests(unittest.TestCase):
             r.apply_option(g, ['build_do', 'School|1', [[2, money]]])
         self.assertFalse(g['projects'])
         self.assertIn(money, r.hand(g, 0))
+        original = [r.hand(g, p).copy() for p in (0, 1)]
+        for response in ('build_decline', 'build_do'):
+            r.command(g, 'build')
+            choose(g, 'build_target', lambda option: option[1] == 'School|1')
+            choose(g, 'build_partner')
+            choose(g, 'build_offer')
+            self.assertEqual([r.hand(g, p) for p in (0, 1)], original)
+            self.assertFalse(g['projects'])
+            g = json.loads(json.dumps(g))
+            choose(g, response)
+            if response == 'build_decline':
+                self.assertEqual(g['actions'], 2)
+                self.assertEqual([r.hand(g, p) for p in (0, 1)], original)
+        self.assertEqual(g['actions'], 1)
+        self.assertEqual(Counter(s['owner'] for s in g['projects']['School|1']), {0: 2, 1: 2})
+        self.assertTrue(all(not r.hand(g, p) for p in (0, 1)))
+        self.assertEqual(r.award_results(g)[1]['projects'][0]['percent'], 50)
+        r.validate(g)
+
+    def test_collaboration_can_split_ownership_three_to_one(self):
+        g = game()
+        clear_hands(g)
+        for exact in ('Math', 'Reading'):
+            give(g, 0, 'School', exact)
+        give(g, 0, r.GENERAL, 'Money Skill')
+        give(g, 1, r.GENERAL, 'Management Skill')
+        g.update(phase='actions', actions=2)
+        r.command(g, 'build')
+        choose(g, 'build_target', lambda option: option[1] == 'School|1')
+        choose(g, 'build_partner')
+        choose(g, 'build_offer')
+        choose(g, 'build_do')
+        self.assertEqual([result['projects'][0]['percent'] for result in r.award_results(g)], [75, 25])
         r.validate(g)
 
     def test_upgrade_returns_partial_builds_and_preserves_completed_projects(self):
@@ -284,10 +318,10 @@ class RulesTests(unittest.TestCase):
     def test_eligible_deck_and_surprise(self):
         g = game(1)
         clear_hands(g)
-        self.assertEqual(len(g['deck']), 14)
+        self.assertEqual(len(g['deck']), 15)
         self.assertFalse(r.event_options(g, 'mine'))
         self.assertFalse(r.event_options(g, 'oops'))
-        g.update(deck=[12, 13, 2, 3], discard=[i for i in range(14) if i not in [12, 13, 2, 3]],
+        g.update(deck=[12, 13, 2, 3], discard=[i for i in range(len(r.EVENTS)) if i not in [12, 13, 2, 3]],
                  queue=[['actions']], phase='landing', actions=2)
         r.start_event(g)
         self.assertEqual(g['event']['title'], 'Slow Day!')
@@ -309,6 +343,8 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(len(r.hand(g, 0)), 6)
         choose(g, 'skip')
         r.validate(g)
+        r.start_event(g, 'extra_move')
+        self.assertEqual(g['actions'], 3)
 
     def test_trade_requests_a_card_from_another_hand_and_requires_consent(self):
         g = game()
@@ -318,9 +354,10 @@ class RulesTests(unittest.TestCase):
             r.command(g, 'request_skill', card=original[0][0])
         r.command(g, 'request_skill', card=original[1][0])
         choose(g, 'consent', lambda op: op[-1] is not None)
-        choose(g, 'skip')
+        choose(g, 'trade_decline')
         self.assertEqual(original, [p['hand'] for p in g['players']])
-        self.assertEqual(g['actions'], 2)
+        self.assertEqual(g['actions'], 1)
+        g['actions'] = 2
         r.command(g, 'trade')
         choose(g, 'request_skill', lambda op: op[1] == original[1][1])
         choose(g, 'consent', lambda op: op[-1] is not None)
@@ -331,12 +368,31 @@ class RulesTests(unittest.TestCase):
         r.command(g, 'trade')
         choose(g, 'gift_target')
         choose(g, 'consent', lambda op: op[-1] is None)
+        choose(g, 'trade_decline')
+        self.assertEqual(g['actions'], 0)
+        self.assertEqual(len(r.hand(g, 1)), 2)
+        g.update(active=0, phase='actions', actions=2)
+        r.command(g, 'trade')
+        choose(g, 'gift_target')
+        choose(g, 'consent', lambda op: op[-1] is None)
         choose(g, 'trade_do')
         self.assertEqual(len(r.hand(g, 1)), 3)
         for _ in range(3):
             give(g, 1, r.GENERAL)
         self.assertFalse(any(option[0] == 'gift_target' for _, option in r.trade_options(g, 0, True)))
         r.validate(g)
+
+    def test_swap_offer_is_free_even_if_declined(self):
+        g = game()
+        g.update(phase='landing', actions=2, queue=[['actions']])
+        original = [p['hand'].copy() for p in g['players']]
+        r.resolve_square(g, 'Swap Skills')
+        choose(g, 'request_skill')
+        choose(g, 'consent')
+        choose(g, 'trade_decline')
+        self.assertEqual(g['actions'], 2)
+        self.assertEqual(g['phase'], 'actions')
+        self.assertEqual(original, [p['hand'] for p in g['players']])
         g = game(1)
         g.update(phase='actions', actions=2)
         before = r.hand(g, 0).copy()
@@ -392,7 +448,7 @@ class BrowserRouteTests(unittest.TestCase):
             html = create_app(path).test_client().get('/').get_data(as_text=True)
             dialog = html.split('role="dialog"', 1)[1]
             self.assertIn('Reading, Writing, Math, Teaching', dialog)
-            self.assertIn('Collect all four skills in your hand to build.', dialog)
+            self.assertIn('Collect all four skills or find a partner', dialog)
             self.assertIn('You have Teaching', dialog)
             self.assertIn('You have Management Skill', dialog)
             self.assertNotIn('Build with', dialog)
@@ -424,18 +480,24 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertIn('Start Game', response.get_data(as_text=True))
             self.assertFalse(path.exists())
 
-    def test_complete_game_through_regular_flask_actions(self):
+    def test_complete_short_game_through_regular_flask_actions(self):
+        self.play_game('short', 4, 16)
+
+    def test_complete_full_game_through_regular_flask_actions(self):
+        self.play_game('full', 8, 32)
+
+    def play_game(self, mode, goal, stars):
         with TemporaryDirectory() as temp:
             path = Path(temp) / 'game.json'
             # The seed is set at setup. Every later request is an ordinary player action.
             client = create_app(path, True).test_client()
             token = search(r'name="token" value="([^"]+)"', client.get('/').get_data(as_text=True))[1]
             client.post('/start', data={'token': token, 'count': 1, 'name0': 'Alex',
-                                        'character0': 'Bee', 'seed': 'full-game', 'field': FIELDS})
+                                        'character0': 'Bee', 'seed': 'full-game', 'field': FIELDS,
+                                        'game_length': mode})
             for _ in range(1400):
                 g = json.loads(path.read_text(encoding='utf-8'))
-                unfinished = {field for field in FIELDS
-                              if not all(g['projects'].get(field + '|1', [None] * r.PROJECT_SIZE))}
+                unfinished = {key.split('|')[0] for key in r.project_keys(g)}
 
                 def card_value(card):
                     info = g['cards'][card]
@@ -457,7 +519,7 @@ class BrowserRouteTests(unittest.TestCase):
                         ordinal = max(range(len(options)), key=lambda i: card_value(options[i][2]))
                     elif action == 'build_target':
                         ordinal = next(i for i, option in enumerate(options)
-                                       if option[0] == 'build_target' and option[1].endswith('|1')
+                                       if option[0] == 'build_target'
                                        and any(entry[1][0] == 'build_do' and entry[1][1] == option[1]
                                                for entry in r.build_options(g, 0)))
                     elif action == 'exchange':
@@ -467,8 +529,7 @@ class BrowserRouteTests(unittest.TestCase):
                     data['action'] = 'roll'
                 elif g['phase'] == 'dice':
                     data['action'] = 'dice_continue'
-                elif any(option[0] == 'build_do' and option[1].endswith('|1')
-                         for _, option in r.build_options(g, 0)):
+                elif r.build_options(g, 0):
                     data['action'] = 'build'
                 else:
                     data['action'] = 'draw'
@@ -479,7 +540,8 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertFalse(path.exists(), f"The smoke test stalled after turn {g['turn']} needing {unfinished}. "
                              f"{g['projects']} {g['history'][-12:]}")
             html = client.get('/').get_data(as_text=True)
-            self.assertIn('You built all four Big Projects!', html)
+            self.assertIn(f'You built all {goal} projects!', html)
+            self.assertIn(f'Stars in finished projects</dt><dd>{stars}', html)
             self.assertIn('Project champion', html)
             self.assertIn('Start Game', create_app(path).test_client().get('/').get_data(as_text=True))
 

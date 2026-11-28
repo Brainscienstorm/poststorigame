@@ -16,11 +16,11 @@ Open [PostStori](http://127.0.0.1:5000/) in a browser. Press Ctrl+C in the termi
 
 ## Play
 
-Choose one to four players and four Big Projects. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
+Choose one to four players and four industries. Short Game takes one project per industry (four total). Full Game takes two per industry (eight total) and unlocks each second project when the first is complete. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
 
-Open another player's Skills list and pick the card you want. Choose a skill to offer, then let the other player accept or decline. You can also use Trade to browse the available skills. Use End Game to leave early and clear the save after confirming.
+Open another player's Skills list and pick the card you want. Choose a skill to offer, then let the other player accept or decline. An ordinary trade or gift offer uses one move when sent. Swap Skills spaces allow a free offer. Use End Game to leave early and clear the save after confirming.
 
-Every project takes any two skills from its field, one Money Skill, and one Management Skill. One player must have all four cards in their hand to build it in a single move. Open a project to see its skills and ownership stars. Finish one instance in each of your four fields to end the game.
+Every project takes any two skills from its field, one Money Skill, and one Management Skill. One player can supply all four, or two players can combine their cards with the partner's approval. An approved build finishes the project in one move and gives each contributor one ownership star per card. The four cards stay on the finished project.
 
 The app saves one active game on this computer. Refreshing or restarting the app resumes the current turn and any choice in progress. The active save is deleted at completion. The results stay available until you start a new game or stop Flask.
 

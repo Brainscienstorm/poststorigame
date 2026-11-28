@@ -36,6 +36,11 @@
       {% endfor %}
       </div>
     </fieldset>
+    <fieldset class="game-length">
+      <legend>How long do you want to play?</legend>
+      <label><input type="radio" name="game_length" value="short" {% if form.get('game_length','short') != 'full' %}checked{% endif %}> <strong>Short Game</strong><span>1 per industry · 4 projects</span></label>
+      <label><input type="radio" name="game_length" value="full" {% if form.get('game_length') == 'full' %}checked{% endif %}> <strong>Full Game</strong><span>2 per industry · 8 projects</span></label>
+    </fieldset>
     {% if developer %}<label>Developer seed <input name="seed" value="{{ form.get('seed','') }}"></label>{% endif %}
     <div class="start-bar"><span>Enter the players’ names and choose four projects.</span><button class="primary start-button" disabled>Start Game</button><button class="primary start-button">Start Game</button></div>
   </form>

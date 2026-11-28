@@ -21,7 +21,8 @@ def create_app(save_path=None, developer=False):
     app.jinja_env.globals.update(fields=rules.FIELDS, characters=rules.CHARACTERS,
                                  awards=rules.AWARDS, board=enumerate, icons=rules.ICONS,
                                  skill=rules.skill, requirements=rules.requirements,
-                                 project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements)
+                                 project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
+                                 game_lengths=rules.GAME_LENGTHS)
 
     @app.after_request
     def no_cache(response):
@@ -36,6 +37,8 @@ def create_app(save_path=None, developer=False):
                 upgrade_game(state)
             if state['version'] == 2:
                 upgrade_complete_builds(state)
+            if state['version'] == 3:
+                upgrade_game_modes(state)
                 save(state)
             return state
         return results
@@ -82,11 +85,12 @@ def create_app(save_path=None, developer=False):
                 row, col = 37 - i, 1
             cells.append(dict(i=i, label=label, row=row, col=col, players=positions[i]))
         summaries = {}
+        available_projects = set(rules.project_keys(state))
         for field in state['fields']:
             summaries[field] = []
             for number in (1, 2):
                 slots = state['projects'].get(f'{field}|{number}')
-                if slots is None and number == 2:
+                if slots is None and number == 2 and f'{field}|2' not in available_projects:
                     continue
                 slots = slots or [None] * rules.PROJECT_SIZE
                 totals = {p: sum(slot is not None and slot['owner'] == p for slot in slots)
@@ -96,6 +100,7 @@ def create_app(save_path=None, developer=False):
                                               filled=sum(slot is not None for slot in slots)))
         return render_template('board.html', g=state, error=error, cells=cells,
                                 summaries=summaries, controls=rules.controls(state),
+                               completed=sum(all(slots) for slots in state['projects'].values()),
                                developer=developer, event_types=dict.fromkeys(rules.EVENTS),
                                metrics=rules.playtest_metrics(state) if developer else None)
 
@@ -118,7 +123,7 @@ def create_app(save_path=None, developer=False):
                 rules.require(1 <= count <= 4, 'Choose one to four players.')
                 players = [(form.get(f'name{i}', ''), form.get(f'character{i}', '')) for i in range(count)]
                 seed = (form.get('seed') if developer else None) or token_hex(12)
-                state = rules.new_game(players, form.getlist('field'), seed)
+                state = rules.new_game(players, form.getlist('field'), seed, form.get('game_length', 'short'))
                 state['token'] = token_hex(24)
                 save(state)
             except (ValueError, rules.RuleError) as error:
@@ -250,6 +255,17 @@ def upgrade_complete_builds(state):
             rules.start_event(state)
             rules.advance(state)
     rules.advance_turn_if_needed(state)
+
+
+def upgrade_game_modes(state):
+    state.update(version=4, game_length='short', revision=state['revision'] + 1)
+    state['deck'].append(len(rules.EVENTS) - 1)
+    if state['prompt'] and state['prompt']['options'][0][1][0] == 'trade_do':
+        option = state['prompt']['options'][0][1]
+        rules.spend(state)
+        state['prompt']['options'] = [['Accept', option], ['Decline', ['trade_decline', option[2]]]]
+    if state['prompt'] and state['prompt']['options'][0][1][0] in ('build_target', 'build_do', 'build_list'):
+        rules.show_build_list(state)
 
 
 def developer_command(state, action, form):

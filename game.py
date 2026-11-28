@@ -1,7 +1,7 @@
 """Server-independent PostStori rules. State consists only of JSON values."""
 from collections import Counter
 from fractions import Fraction
-from itertools import combinations, permutations
+from itertools import combinations, permutations, product
 from random import Random
 from time import time
 
@@ -20,6 +20,7 @@ CAP = 6
 ACTIONS = 2
 GENERAL_TYPES = ('Money Skill', 'Management Skill')
 PROJECT_SIZE = 4
+GAME_LENGTHS = {'short': 1, 'full': 2}
 SQUARES = {
     'Start': (0,), 'Get a Skill': (2, 6, 10, 15, 19, 23, 28, 33),
     'Lose a Skill': (7, 18, 30), 'Swap Skills': (4, 14, 21, 32),
@@ -29,7 +30,7 @@ ICONS = {'Start': '🏁', 'Get a Skill': '＋', 'Lose a Skill': '−', 'Swap Ski
          'Change Plans': '↻', 'Life Event Card': '⚡', 'Neutral': ''}
 BOARD = [next((label for label, cells in SQUARES.items() if i in cells), 'Neutral') for i in range(36)]
 EVENTS = ('lucky', 'surprise', 'oops', 'slow', 'field_gain', 'field_gain', 'field_loss',
-          'field_loss', 'skill_gain', 'skill_gain', 'skill_loss', 'skill_loss', 'mine', 'yours')
+          'field_loss', 'skill_gain', 'skill_gain', 'skill_loss', 'skill_loss', 'mine', 'yours', 'extra_move')
 AWARDS = ('Biggest Owner', 'Best Team Player', 'Skill Explorer', 'Best Builder')
 
 
@@ -49,13 +50,15 @@ def rng(game):
     return random
 
 
-def new_game(players, fields, seed):
+def new_game(players, fields, seed, game_length='short'):
     require(1 <= len(players) <= 4 and all(
         name.strip() and character in CHARACTERS for name, character in players
     ), 'Give each player a name and a character.')
     require(len(fields) == len(set(fields)) == 4 and all(f in FIELDS for f in fields),
             'Choose exactly four Big Projects.')
-    game = dict(version=3, revision=0, seed=seed, rng=0, fields=fields, start=time(),
+    require(game_length in GAME_LENGTHS, 'Choose Short Game or Full Game.')
+    game = dict(version=4, revision=0, seed=seed, rng=0, fields=fields, start=time(),
+                game_length=game_length,
                 players=[dict(name=n.strip(), character=c, hand=[], position=0)
                          for n, c in players], cards={}, piles={f: [] for f in [*fields, GENERAL]},
                 projects={}, missing={}, phase='roll', actions=0, turn=1, round=1, die=None, queue=[],
@@ -172,7 +175,7 @@ def event_options(game, kind):
                     options[exact] = order(game, people)
         return options
     return {'lucky': total > 0, 'surprise': total >= 2,
-            'oops': bool(hand(game, p)), 'slow': True}[kind]
+            'oops': bool(hand(game, p)), 'slow': True, 'extra_move': True}[kind]
 
 
 def transfer(game, key, giver, receiver):
@@ -211,7 +214,8 @@ def start_event(game, force=None):
     p = game['active']
     options = eligibility[kind]
     titles = {'lucky': 'Lucky You!', 'surprise': 'Special Surprise!', 'oops': 'Oops!',
-              'slow': 'Slow Day!', 'mine': "It’s All Mine!", 'yours': "Oops! It’s Not Mine!"}
+              'slow': 'Slow Day!', 'extra_move': 'Extra Move!',
+              'mine': "It’s All Mine!", 'yours': "Oops! It’s Not Mine!"}
     target = None
     affected = [p]
     if isinstance(options, dict):
@@ -232,6 +236,9 @@ def start_event(game, force=None):
     elif kind == 'slow':
         game['actions'] = 1
         log(game, f'{name(game, p)} has one action this turn.')
+    elif kind == 'extra_move':
+        game['actions'] = ACTIONS + 1
+        log(game, f'{name(game, p)} has {game["actions"]} moves this turn.')
     elif kind == 'oops':
         lose(game, p, [(card, None, None) for card in hand(game, p)])
     elif kind.endswith('loss'):
@@ -338,24 +345,43 @@ def trade_prompt(game, free=False):
 
 
 def build_options(game, player):
-    result = []
-    for key in project_keys(game):
-        field = key.split('|')[0]
-        cards = hand(game, player)
-        specialized = [card for card in cards if fits(game, field, 0, card)]
-        general = [next((card for card in cards if fits(game, field, i, card)), None) for i in (2, 3)]
-        if None in general:
+    return [['Build with ' + ' + '.join(skill(game, card) for _, card in placements),
+             ['build_do', key, placements]]
+            for key in project_keys(game) for placements in build_sets(game, key, player)]
+
+
+def build_sets(game, key, player, partner=None):
+    field = key.split('|')[0]
+    people = [player] if partner is None else [player, partner]
+    card_owner = {card: p for p in people for card in hand(game, p)}
+    eligible = [
+        list({(owner, skill(game, card)): card for card, owner in reversed(list(card_owner.items()))
+              if fits(game, field, i, card)}.values())
+        if i >= 2 else [card for card in card_owner if fits(game, field, i, card)]
+        for i in (0, 2, 3)
+    ]
+    seen = set()
+    for pair, money, management in product(combinations(eligible[0], 2), eligible[1], eligible[2]):
+        cards = [*pair, money, management]
+        if {card_owner[card] for card in cards} != set(people):
             continue
-        seen = set()
-        for pair in combinations(specialized, 2):
-            labels = tuple(sorted(skill(game, card) for card in pair))
-            if labels in seen:
-                continue
-            seen.add(labels)
-            placements = list(enumerate([*pair, *general]))
-            result.append([f'Build with {" + ".join([*labels, *GENERAL_TYPES])}',
-                           ['build_do', key, placements]])
-    return result
+        if partner is not None:
+            pair = sorted(pair, key=lambda card: (card_owner[card] != player, skill(game, card)))
+            cards = [*pair, money, management]
+        signature = tuple(sorted((card_owner[card], skill(game, card)) for card in cards))
+        if signature not in seen:
+            seen.add(signature)
+            yield list(enumerate(cards))
+
+
+def build_partners(game, key, player):
+    return [partner for partner in range(len(game['players'])) if partner != player
+            and next(build_sets(game, key, player, partner), None) is not None]
+
+
+def contribution_label(game, cards, player):
+    contributed = [skill(game, card) for card in cards if card in hand(game, player)]
+    return f'{name(game, player)}: {", ".join(contributed)} ({len(contributed)} ★)'
 
 
 def requirements(field):
@@ -364,7 +390,7 @@ def requirements(field):
 
 def project_keys(game):
     for field in game['fields']:
-        for number in (1, 2):
+        for number in range(1, GAME_LENGTHS[game.get('game_length', 'short')] + 1):
             key = f'{field}|{number}'
             if number == 2 and not all(game['projects'].get(f'{field}|1', [None])):
                 continue
@@ -391,11 +417,12 @@ def fits(game, field, index, card):
 
 
 def finish_if_complete(game):
-    finished = {key.split('|')[0] for key, slots in game['projects'].items() if all(slots)}
-    if len(finished) == len(game['fields']):
+    target = GAME_LENGTHS[game.get('game_length', 'short')]
+    finished = Counter(key.split('|')[0] for key, slots in game['projects'].items() if all(slots))
+    if all(finished[field] >= target for field in game['fields']):
         game['phase'] = 'finished'
         game['finished_at'] = time()
-        log(game, 'All four Big Projects are finished!', 'stars')
+        log(game, 'All required projects are finished!', 'stars')
 
 
 def apply_option(game, option):
@@ -413,9 +440,31 @@ def apply_option(game, option):
         ] + [['Cancel', ['skip']]])
     elif action == 'build_target':
         key, = args
+        player = game['active']
         choices = [entry for entry in build_options(game, game['active']) if entry[1][1] == key]
+        choices.extend([f'Build with {name(game, partner)}', ['build_partner', key, partner]]
+                       for partner in build_partners(game, key, player))
         prompt(game, project_name(key), choices + [['Back to projects', ['build_list']], ['Close', ['skip']]])
         game['prompt']['project'] = key
+    elif action == 'build_partner':
+        key, partner = args
+        player = game['active']
+        choices = []
+        for placements in build_sets(game, key, player, partner):
+            cards = [card for _, card in placements]
+            label = ' · '.join(contribution_label(game, cards, p) for p in (player, partner))
+            choices.append([label, ['build_offer', key, placements, partner]])
+        prompt(game, f'Choose how to build with {name(game, partner)}',
+               choices + [['Back', ['build_target', key]]], project_name(key))
+    elif action == 'build_offer':
+        key, placements, partner = args
+        cards = [card for _, card in placements]
+        label = ' · '.join(contribution_label(game, cards, p) for p in (game['active'], partner))
+        prompt(game, f'{name(game, partner)}, build {project_name(key)} together?',
+               [['Accept', ['build_do', *args]], ['Decline', ['build_decline', key, partner]]], label)
+    elif action == 'build_decline':
+        key, partner = args
+        log(game, f'{name(game, partner)} declined to build {project_name(key)} together.')
     elif action == 'build_list':
         show_build_list(game)
     elif action == 'make_room_random':
@@ -443,9 +492,14 @@ def apply_option(game, option):
         offer = f'{name(game, player)} offers {skill(game, card)}'
         if other is not None:
             offer += f' for {skill(game, other)}'
+        spend(game)
+        if game['phase'] == 'actions':
+            offer += ' · This offer uses one move.'
         prompt(game, f'{name(game, target)}, do you accept?', [
-            ['Yes', ['trade_do', *args]], ['No', ['skip']]
+            ['Accept', ['trade_do', *args]], ['Decline', ['trade_decline', target]]
         ], offer)
+    elif action == 'trade_decline':
+        log(game, f'{name(game, args[0])} declined the offer.', 'trade_declined')
     elif action == 'trade_do':
         player, target, card, other = args
         hand(game, player).remove(card)
@@ -456,22 +510,29 @@ def apply_option(game, option):
             hand(game, player).append(other)
             detail = f' in exchange for {skill(game, other)}'
         log(game, f'{name(game, player)} gave {skill(game, card)} to {name(game, target)}{detail}.', 'trade')
-        spend(game)
     elif action == 'build_do':
-        key, placements = args
+        key, placements, *partners = args
         player = game['active']
         field = key.split('|')[0]
         cards = [card for _, card in placements]
+        people = [player, *partners]
+        contributors = {card: p for p in people for card in hand(game, p)}
         require(game['phase'] == 'actions' and game['actions'] > 0 and key in project_keys(game)
+                and len(partners) <= 1 and player not in partners
                 and [i for i, _ in placements] == list(range(PROJECT_SIZE))
                 and len(set(cards)) == PROJECT_SIZE
-                and all(card in hand(game, player) and fits(game, field, i, card) for i, card in placements),
-                'Collect all four required skills in your hand before building.')
+                and all(card in contributors and fits(game, field, i, card) for i, card in placements)
+                and {contributors[card] for card in cards} == set(people),
+                'A project needs all four matching skills before it can be built.')
         for card in cards:
-            hand(game, player).remove(card)
-        game['projects'][key] = [dict(card=card, contributor=player, owner=player) for card in cards]
-        log(game, f'{name(game, player)} built {project_name(key)} with '
+            hand(game, contributors[card]).remove(card)
+        game['projects'][key] = [dict(card=card, contributor=contributors[card], owner=contributors[card])
+                                 for card in cards]
+        builders = ' and '.join(name(game, p) for p in people)
+        log(game, f'{builders} built {project_name(key)} with '
             + ' + '.join(skill(game, card) for card in cards), 'project')
+        if partners:
+            log(game, f'{builders} built {project_name(key)} together.', 'shared')
         spend(game)
         finish_if_complete(game)
 
@@ -610,8 +671,10 @@ def command(game, action, index=None, card=None):
 def advance_turn_if_needed(game):
     if game['phase'] == 'actions' and not game['prompt']:
         available = controls(game)
+        player = game['active']
         no_moves = (game['actions'] > 0 and available['draw'] and available['trade']
-                    and not build_options(game, game['active']))
+                    and not build_options(game, player)
+                    and not any(build_partners(game, key, player) for key in project_keys(game)))
         if no_moves or not game['actions']:
             if no_moves:
                 game['metrics']['no_moves'] = game['metrics'].get('no_moves', 0) + 1
@@ -654,8 +717,20 @@ def award_results(game):
         permutations(range(len(AWARDS)), len(raw)),
         key=lambda ordering: sum(Fraction(raw[p][a], ceilings[a]) for p, a in enumerate(ordering))
     )
-    return [{'name': name(game, p), 'award': AWARDS[assignment[p]] if assignment else 'Project champion',
-             'scores': values} for p, values in enumerate(raw)]
+    results = []
+    for p, values in enumerate(raw):
+        projects = []
+        for key, slots in game['projects'].items():
+            if not all(slots):
+                continue
+            stars = sum(slot['owner'] == p for slot in slots)
+            skills = [skill(game, slot['card']) for slot in slots if slot['contributor'] == p]
+            if stars or skills:
+                projects.append(dict(name=project_name(key), stars=stars, percent=stars * 100 // PROJECT_SIZE,
+                                     skills=skills))
+        results.append(dict(name=name(game, p), award=AWARDS[assignment[p]] if assignment else 'Project champion',
+                            scores=values, projects=projects))
+    return results
 
 
 def playtest_metrics(game):
