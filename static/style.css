@@ -239,3 +239,16 @@ summary{cursor:pointer;font-weight:750}
 .payday{position:absolute;z-index:5;top:3rem;left:50%;transform:translateX(-50%);min-width:max-content;padding:.3rem .65rem;border-radius:.5rem;background:#fff0bb;color:#392510}
 .payday p{margin:.25rem 0;font-size:.78rem}
 .industry-complete{font-size:clamp(.53rem,1.25vw,.8rem);color:#305849;font-weight:750}
+.language-picker{display:flex;justify-content:center;gap:.45rem;margin-bottom:.6rem}
+.language-picker a{display:inline-flex;align-items:center;min-height:2.5rem;padding:.35rem .75rem;border-radius:.55rem;border:1px solid #8aa299;color:inherit;text-decoration:none;font-weight:750;background:#fff}
+.language-picker a[aria-current=true]{background:#fff0bb;border-color:#947120}
+.language-picker a{gap:.4rem}
+.language-picker .flag{width:1.4rem;height:.94rem;border-radius:.1rem;box-shadow:0 0 0 1px #0003}
+.flag-fr{background:linear-gradient(90deg,#143888 33.33%,#fff 33.33% 66.67%,#e52942 66.67%)}
+.flag-en{background:
+  linear-gradient(90deg,transparent 43%,#c8102e 43% 57%,transparent 57%),
+  linear-gradient(transparent 37%,#c8102e 37% 63%,transparent 63%),
+  linear-gradient(90deg,transparent 37%,#fff 37% 63%,transparent 63%),
+  linear-gradient(transparent 29%,#fff 29% 71%,transparent 71%),
+  linear-gradient(34deg,transparent 42%,#fff 42% 58%,transparent 58%),
+  linear-gradient(-34deg,transparent 42%,#fff 42% 58%,transparent 58%),#012169}

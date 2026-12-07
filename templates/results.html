@@ -2,23 +2,23 @@
 {% block content %}
 <main class="results">
   <header><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori"><p class="confetti">✨ 🏆 ✨</p>
-  {% if g.ended_early %}<h1>Game ended early</h1><p>Here’s what you accomplished in {{ g.turn }} turns.</p>
-  {% else %}<h1>You built all {{ game_lengths[g.game_length] * g.fields|length }} projects!</h1><p>Finished in {{ g.turn }} turns.</p>{% endif %}</header>
+  {% if g.ended_early %}<h1>{{ tr("Game ended early") }}</h1><p>{{ tr('Here’s what you accomplished in {count} turns.', count=g.turn) }}</p>
+  {% else %}<h1>{{ tr('You built all {count} projects!', count=game_lengths[g.game_length] * g.fields|length) }}</h1><p>{{ tr('Finished in {count} turns.', count=g.turn) }}</p>{% endif %}</header>
   <div class="result-grid">
   {% for result in results %}
     <article><p class="confetti">{{ characters[g.players[loop.index0].character] }}</p><h2>{{ result.name }}</h2>
-    {% for award in result.awards %}<h3>{{ award }}</h3>{% endfor %}
-    <dl>{% for score in result.scores %}<div><dt>{{ ['Stars in finished projects','Projects built together','Distinct skills + fields','Builder points','Coins at the end','Accepted counteroffers'][loop.index0] }}</dt><dd>{{ score }}</dd></div>{% endfor %}</dl>
-    {% if result.projects %}<h4>Projects and skills</h4><ul class="result-projects">
+    {% for award in result.awards %}<h3>{{ tr(award) }}</h3>{% endfor %}
+    <dl>{% for score in result.scores %}<div><dt>{{ tr(['Stars in finished projects','Projects built together','Distinct skills + fields','Builder points','Coins at the end','Accepted counteroffers'][loop.index0]) }}</dt><dd>{{ score }}</dd></div>{% endfor %}</dl>
+    {% if result.projects %}<h4>{{ tr("Projects and skills") }}</h4><ul class="result-projects">
     {% for project in result.projects %}
-      <li><strong>{{ project.name }}</strong> · {{ project.stars }}★ · {{ project.percent }}%
-        {% if project.skills %}<small>Contributed {{ project.skills|join(', ') }}</small>{% endif %}
+      <li><strong>{{ msg(project.name) }}</strong> · {{ project.stars }}★ · {{ project.percent }}%
+        {% if project.skills %}<small>{{ tr('Contributed {skills}', skills=msg(project.skills|join(', '))) }}</small>{% endif %}
       </li>
     {% endfor %}</ul>{% endif %}</article>
   {% endfor %}
   </div>
-  <details><summary>Game History</summary><ol>{% for entry in g.history %}<li>{{ entry.text }}</li>{% endfor %}</ol></details>
-  {% if metrics %}<details><summary>Developer playtest metrics</summary><dl>{% for label,value in metrics.items() %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
-  <form method="post" action="{{ url_for('play') }}"><input type="hidden" name="token" value="{{ g.token }}"><input type="hidden" name="revision" value="{{ g.revision }}"><button class="primary" name="action" value="reset">New Game</button></form>
+  <details><summary>{{ tr("Game History") }}</summary><ol>{% for entry in g.history %}<li>{{ msg(entry.text) }}</li>{% endfor %}</ol></details>
+  {% if metrics %}<details><summary>{{ tr("Developer playtest metrics") }}</summary><dl>{% for label,value in metrics.items() %}<div><dt>{{ msg(label) }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
+  <form method="post" action="{{ url_for('play') }}"><input type="hidden" name="token" value="{{ g.token }}"><input type="hidden" name="revision" value="{{ g.revision }}"><button class="primary" name="action" value="reset">{{ tr("New Game") }}</button></form>
 </main>
 {% endblock %}

@@ -16,6 +16,8 @@ Open [PostStori](http://127.0.0.1:5000/) in a browser. Press Ctrl+C in the termi
 
 ## Play
 
+Choose 🇫🇷 FR or 🇬🇧 EN on the setup screen. The selected language applies throughout the game and is stored with the active save. Games saved before localization continue in English.
+
 Choose one to four players and four industries. Short Game takes one project per industry (four total). Full Game takes two per industry (eight total) and unlocks each second project when the first is complete. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
 
 Open another player's Skills list and pick the card you want. Offer one of your own cards or offer coins. An ordinary trade, gift, or purchase offer uses one move when sent. On a Swap Skills space, choose one card to give and one to take. The swap is free and does not require approval.

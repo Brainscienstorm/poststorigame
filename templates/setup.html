@@ -1,16 +1,20 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="setup">
+  <nav class="language-picker" aria-label="{{ tr('Choose your language') }}">
+    <a href="{{ url_for('choose_language', language='en') }}" lang="en" aria-label="English"{% if language == 'en' %} aria-current="true"{% endif %}><span class="flag flag-en" aria-hidden="true"></span> EN</a>
+    <a href="{{ url_for('choose_language', language='fr') }}" lang="fr" aria-label="Français"{% if language == 'fr' %} aria-current="true"{% endif %}><span class="flag flag-fr" aria-hidden="true"></span> FR</a>
+  </nav>
   <header class="welcome">
     <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
-    <h1>The Project Game</h1>
-    <p>Every skill can build a story!</p>
+    <h1>{{ tr("The Project Game") }}</h1>
+    <p>{{ tr("Every skill can build a story!") }}</p>
   </header>
   <form method="post" action="{{ url_for('start') }}" class="setup-form">
     <input type="hidden" name="token" value="{{ setup_token }}">
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if error %}<p class="error" role="alert">{{ msg(error) }}</p>{% endif %}
     <fieldset class="count">
-      <legend>How many players?</legend>
+      <legend>{{ tr("How many players?") }}</legend>
       {% for i in range(1,5) %}
       <label><input type="radio" name="count" value="{{ i }}" {% if form.get('count','1')|int == i %}checked{% endif %}><span>{{ i }}</span></label>
       {% endfor %}
@@ -18,31 +22,31 @@
     <div class="player-setup">
     {% for i in range(4) %}
       <fieldset class="person person-{{ i+1 }}">
-        <legend>Player {{ i+1 }}</legend>
-        <label>Name <input type="text" name="name{{ i }}" placeholder="Your name" maxlength="32" value="{{ form.get('name' ~ i,'') }}" {% if i == 0 %}required{% endif %}></label>
-        <label>Character
+        <legend>{{ tr('Player') }} {{ i+1 }}</legend>
+        <label>{{ tr('Name') }} <input type="text" name="name{{ i }}" placeholder="{{ tr('Your name') }}" maxlength="32" value="{{ form.get('name' ~ i,'') }}" {% if i == 0 %}required{% endif %}></label>
+        <label>{{ tr('Character') }}
           <select name="character{{ i }}">
-          {% for name, icon in characters.items() %}<option value="{{ name }}" {% if form.get('character' ~ i) == name or (not form.get('character' ~ i) and loop.index0 == i) %}selected{% endif %}>{{ icon }} {{ name }}</option>{% endfor %}
+          {% for name, icon in characters.items() %}<option value="{{ name }}" {% if form.get('character' ~ i) == name or (not form.get('character' ~ i) and loop.index0 == i) %}selected{% endif %}>{{ icon }} {{ tr(name) }}</option>{% endfor %}
           </select>
         </label>
       </fieldset>
     {% endfor %}
     </div>
     <fieldset class="field-picker">
-      <legend>Choose 4 Big Projects</legend>
+      <legend>{{ tr("Choose 4 Big Projects") }}</legend>
       <div class="field-list">
       {% for field, data in fields.items() %}
-        <input type="checkbox" id="field-{{ loop.index }}" name="field" value="{{ field }}" {% if form and field in form.getlist('field') %}checked{% endif %}><label for="field-{{ loop.index }}"><span><b>{{ data[0] }}</b>{{ field }}</span></label>
+        <input type="checkbox" id="field-{{ loop.index }}" name="field" value="{{ field }}" {% if form and field in form.getlist('field') %}checked{% endif %}><label for="field-{{ loop.index }}"><span><b>{{ data[0] }}</b>{{ tr(field) }}</span></label>
       {% endfor %}
       </div>
     </fieldset>
     <fieldset class="game-length">
-      <legend>How long do you want to play?</legend>
-      <label><input type="radio" name="game_length" value="short" {% if form.get('game_length','short') != 'full' %}checked{% endif %}> <strong>Short Game</strong><span>1 per industry · 4 projects</span></label>
-      <label><input type="radio" name="game_length" value="full" {% if form.get('game_length') == 'full' %}checked{% endif %}> <strong>Full Game</strong><span>2 per industry · 8 projects</span></label>
+      <legend>{{ tr("How long do you want to play?") }}</legend>
+      <label><input type="radio" name="game_length" value="short" {% if form.get('game_length','short') != 'full' %}checked{% endif %}> <strong>{{ tr("Short Game") }}</strong><span>{{ tr("1 per industry · 4 projects") }}</span></label>
+      <label><input type="radio" name="game_length" value="full" {% if form.get('game_length') == 'full' %}checked{% endif %}> <strong>{{ tr("Full Game") }}</strong><span>{{ tr("2 per industry · 8 projects") }}</span></label>
     </fieldset>
-    {% if developer %}<label>Developer seed <input name="seed" value="{{ form.get('seed','') }}"></label>{% endif %}
-    <div class="start-bar"><span>Enter the players’ names and choose four projects.</span><button class="primary start-button" disabled>Start Game</button><button class="primary start-button">Start Game</button></div>
+    {% if developer %}<label>{{ tr('Developer seed') }} <input name="seed" value="{{ form.get('seed','') }}"></label>{% endif %}
+    <div class="start-bar"><span>{{ tr("Enter the players’ names and choose four projects.") }}</span><button class="primary start-button" disabled>{{ tr("Start Game") }}</button><button class="primary start-button">{{ tr("Start Game") }}</button></div>
   </form>
 </main>
 {% endblock %}

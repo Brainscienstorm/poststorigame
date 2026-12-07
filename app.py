@@ -9,6 +9,7 @@ from time import sleep
 from flask import Flask, abort, redirect, render_template, request, url_for
 
 import game as rules
+from localization import LANGUAGES, localized_message, translator
 
 
 def create_app(save_path=None, developer=False):
@@ -70,12 +71,15 @@ def create_app(save_path=None, developer=False):
                     sleep(0.025 * (attempt + 1))
 
     def page(state, error=None, form=None):
+        language = state.get('language', 'en') if state else selected_language()
+        locale = dict(language=language, tr=translator(language),
+                      msg=lambda text: localized_message(language, text))
         if state is None:
             return render_template('setup.html', error=error, setup_token=setup_token,
-                                   form=form or {}, developer=developer)
+                                   form=form or {}, developer=developer, **locale)
         if state['phase'] == 'finished':
             return render_template('results.html', g=state, results=rules.award_results(state),
-                                   metrics=rules.playtest_metrics(state) if developer else None)
+                                   metrics=rules.playtest_metrics(state) if developer else None, **locale)
         positions = {i: [] for i in range(36)}
         for p, person in enumerate(state['players']):
             positions[person['position']].append((p, person))
@@ -108,7 +112,20 @@ def create_app(save_path=None, developer=False):
                                 summaries=summaries, controls=rules.controls(state),
                                completed=sum(all(slots) for slots in state['projects'].values()),
                                developer=developer, event_types=dict.fromkeys(rules.EVENTS),
-                               metrics=rules.playtest_metrics(state) if developer else None)
+                               metrics=rules.playtest_metrics(state) if developer else None, **locale)
+
+    def selected_language():
+        choice = request.cookies.get('poststori_language', 'en')
+        return choice if choice in LANGUAGES else 'en'
+
+    @app.get('/language/<language>')
+    def choose_language(language):
+        if language not in LANGUAGES:
+            abort(404)
+        response = redirect(url_for('home'), code=303)
+        response.set_cookie('poststori_language', language, max_age=365 * 24 * 60 * 60,
+                            httponly=True, samesite='Lax')
+        return response
 
     @app.get('/')
     def home():
@@ -131,6 +148,7 @@ def create_app(save_path=None, developer=False):
                 seed = (form.get('seed') if developer else None) or token_hex(12)
                 state = rules.new_game(players, form.getlist('field'), seed, form.get('game_length', 'short'))
                 state['token'] = token_hex(24)
+                state['language'] = selected_language()
                 save(state)
             except (ValueError, rules.RuleError) as error:
                 return page(None, str(error), form), 400

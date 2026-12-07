@@ -584,6 +584,38 @@ class RulesTests(unittest.TestCase):
 
 
 class BrowserRouteTests(unittest.TestCase):
+    def test_setup_language_is_saved_and_used_through_french_results(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'game.json'
+            client = create_app(path).test_client()
+            english = client.get('/').get_data(as_text=True)
+            self.assertIn('flag flag-fr', english)
+            self.assertIn('flag flag-en', english)
+            french = client.get('/language/fr', follow_redirects=True).get_data(as_text=True)
+            self.assertIn('<html lang="fr">', french)
+            self.assertIn('Partie courte', french)
+            self.assertNotIn('Short Game', french)
+            token = search(r'name="token" value="([^"]+)"', french)[1]
+            response = client.post('/start', data={'token': token, 'count': 1, 'name0': 'Élie',
+                                                   'character0': 'Bee', 'field': FIELDS}, follow_redirects=True)
+            board = response.get_data(as_text=True)
+            self.assertIn('Au tour de Élie', board)
+            self.assertIn('École', board)
+            self.assertIn('Historique', board)
+            self.assertNotIn('language-picker', board)
+            self.assertNotIn('Game History', board)
+
+            # A fresh browser without the language cookie still opens the same French game.
+            resumed = create_app(path).test_client()
+            self.assertIn('<html lang="fr">', resumed.get('/').get_data(as_text=True))
+            state = json.loads(path.read_text(encoding='utf-8'))
+            response = resumed.post('/play', data={'token': state['token'], 'revision': state['revision'],
+                                                   'action': 'end_game'}, follow_redirects=True)
+            results = response.get_data(as_text=True)
+            self.assertIn('Partie arrêtée en cours de jeu', results)
+            self.assertIn('Nouvelle partie', results)
+            self.assertNotIn('New Game', results)
+
     def test_purchase_form_survives_an_unaffordable_price_then_accepts(self):
         with TemporaryDirectory() as temp:
             path = Path(temp) / 'game.json'
