@@ -734,12 +734,16 @@ class BrowserRouteTests(unittest.TestCase):
             english = client.get('/').get_data(as_text=True)
             self.assertIn('flag flag-fr', english)
             self.assertIn('flag flag-en', english)
+            self.assertIn('/static/guides/poststori-en.pdf', english)
+            self.assertNotIn('/static/guides/poststori-fr.pdf', english)
             self.assertIn('About Tax Season', english)
             self.assertIn('About Trophy Mode', english)
             self.assertIn('Suggested for ages 12 and up.', english)
             french = client.get('/language/fr', follow_redirects=True).get_data(as_text=True)
             self.assertIn('<html lang="fr">', french)
             self.assertIn('Partie courte', french)
+            self.assertIn('/static/guides/poststori-fr.pdf', french)
+            self.assertNotIn('/static/guides/poststori-en.pdf', french)
             self.assertIn('À propos de la saison des impôts', french)
             self.assertIn('Conseillé à partir de 12 ans.', french)
             self.assertNotIn('Short Game', french)
@@ -750,6 +754,7 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertIn('Au tour de Élie', board)
             self.assertIn('École', board)
             self.assertIn('Historique', board)
+            self.assertIn('/static/guides/poststori-fr.pdf', board)
             self.assertNotIn('language-picker', board)
             self.assertNotIn('Game History', board)
 
@@ -763,6 +768,14 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertIn('Partie arrêtée en cours de jeu', results)
             self.assertIn('Nouvelle partie', results)
             self.assertNotIn('New Game', results)
+
+    def test_how_to_play_files_are_served_as_pdfs(self):
+        client = create_app().test_client()
+        for language in ('en', 'fr'):
+            with client.get(f'/static/guides/poststori-{language}.pdf') as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, 'application/pdf')
+                self.assertTrue(response.data.startswith(b'%PDF-'))
 
     def test_purchase_form_survives_an_unaffordable_price_then_accepts(self):
         with TemporaryDirectory() as temp:

@@ -8,6 +8,8 @@ LANGUAGES = ('en', 'fr')
 # These names are presentation only. Game fields and cards retain their original IDs.
 FRENCH = dict(line.split('|', 1) for line in """
 The Project Game|Le jeu des projets
+How to Play|Comment jouer
+How to Play PDF opens in a new tab|Le guide Comment jouer en PDF s’ouvre dans un nouvel onglet
 Every skill can build a story!|Avec tes talents, tout devient possible !
 Learning Mode|Mode apprentissage
 Pass|Passer

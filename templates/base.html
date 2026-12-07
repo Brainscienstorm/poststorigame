@@ -8,6 +8,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+{% macro guide_link() %}
+<a class="guide-link" href="{{ url_for('static', filename='guides/poststori-' ~ language ~ '.pdf') }}"
+   target="_blank" rel="noopener" aria-label="{{ tr('How to Play PDF opens in a new tab') }}">{{ tr('How to Play') }}</a>
+{% endmacro %}
 {% block content %}{% endblock %}
 </body>
 </html>

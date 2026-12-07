@@ -70,6 +70,7 @@
     <span class="turn-banner {{ 'new-turn' if g.switched }}" role="status">{{ characters[g.players[g.active].character] }} {{ tr('{name}’s turn', name=g.players[g.active].name) }}</span>
     <span class="game-progress">{{ tr('{done} / {total} built', done=completed, total=projects_per_industry(g) * g.fields|length) }}</span>
     <div class="header-actions">
+      {{ guide_link() }}
       <details class="history"><summary>{{ tr("Game History") }}</summary><div class="history-sheet"><ol>{% for entry in g.history %}<li><small>{{ tr('Turn') }} {{ entry.turn }}</small> {{ msg(entry.text) }}</li>{% endfor %}</ol></div></details>
       <details class="end-game"><summary>{{ tr("End Game") }}</summary>
         <div class="history-sheet"><p>{{ tr("End this game and see the results so far?") }}</p>

@@ -9,6 +9,7 @@
     <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
     <h1>{{ tr("The Project Game") }}</h1>
     <p>{{ tr("Every skill can build a story!") }}</p>
+    {{ guide_link() }}
   </header>
   <form method="post" action="{{ url_for('start') }}" class="setup-form">
     <input type="hidden" name="token" value="{{ setup_token }}">
