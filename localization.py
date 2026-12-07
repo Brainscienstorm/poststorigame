@@ -11,6 +11,25 @@ The Project Game|Le jeu des projets
 How to Play|Comment jouer
 How to Play PDF opens in a new tab|Le guide Comment jouer en PDF s’ouvre dans un nouvel onglet
 Every skill can build a story!|Avec tes talents, tout devient possible !
+Choose a player|Choisis un joueur
+Human player|Joueur humain
+Computer|Ordinateur
+Computer play style|Style de jeu de l’ordinateur
+Collaborative|Collaboratif
+Competitive|Compétitif
+Play style position {position} of 5|Position du style de jeu {position} sur 5
+Choose a position for the computer player.|Choisis une position pour le joueur d’ordinateur.
+{name} is choosing…|{name} fait son choix…
+Show next computer move|Voir le prochain coup de l’ordinateur
+Wait for the computer to finish its move.|Attends que l’ordinateur termine son coup.
+It is your turn.|C’est à toi de jouer.
+Easy|Facile
+Medium|Moyen
+Hard|Difficile
+Recent computer moves|Dernières actions de l’ordinateur
+Choose a listed computer player.|Choisis un joueur d’ordinateur dans la liste.
+Keep at least one human player.|Garde au moins un joueur humain.
+Computer turn could not finish.|L’ordinateur n’a pas pu terminer son tour.
 Learning Mode|Mode apprentissage
 Pass|Passer
 Tax Season|Saison des impôts

@@ -39,13 +39,30 @@ legend{font-weight:800;margin-bottom:.55rem;font-size:1.12rem}
   :not(:has(.field-list input:checked)),
   :not(:has([name=game_length][value=full]:checked)):not(:has(.field-list input:nth-child(4 of :checked))),
   :has(.field-list input:nth-child(5 of :checked)),
-  :has(.person-1 input:placeholder-shown),
-  :has([name=count]:is([value="2"],[value="3"],[value="4"]):checked):has(.person-2 input:placeholder-shown),
-  :has([name=count]:is([value="3"],[value="4"]):checked):has(.person-3 input:placeholder-shown),
-  :has([name=count][value="4"]:checked):has(.person-4 input:placeholder-shown)
+  :has(.person-1 input:placeholder-shown):not(:has(.person-1 .cpu-pick option:not([value=""]):checked)),
+  :has([name=count]:is([value="2"],[value="3"],[value="4"]):checked):has(.person-2 input:placeholder-shown):not(:has(.person-2 .cpu-pick option:not([value=""]):checked)),
+  :has([name=count]:is([value="3"],[value="4"]):checked):has(.person-3 input:placeholder-shown):not(:has(.person-3 .cpu-pick option:not([value=""]):checked)),
+  :has([name=count][value="4"]:checked):has(.person-4 input:placeholder-shown):not(:has(.person-4 .cpu-pick option:not([value=""]):checked))
 ){--ready:none;--waiting:inline-block}
 .start-button:not(:disabled){display:var(--ready)}
 .start-button:disabled{display:var(--waiting)}
+.person:has(.cpu-pick option:not([value=""]):checked) .human-name{display:none}
+.cpu-style{display:none}
+.person:has(.cpu-pick option:not([value=""]):checked) .cpu-style{display:grid;grid-template-columns:1fr 1fr;gap:.15rem;font-size:.78rem;text-align:center}
+.cpu-style-dots{grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;gap:.22rem}
+.cpu-style-dots input[type="radio"]{appearance:none;display:block;width:1rem;height:1rem;border:2px solid #447d6f;border-radius:50%;margin:.24rem;cursor:pointer}
+.cpu-style-dots input:checked{background:#1d473b;box-shadow:0 0 0 2px #f4c34e}
+.cpu-style>span:first-child{text-align:left}
+.cpu-style>span:last-child{text-align:right}
+.turn-heading{text-align:center;min-width:0}
+.cpu-status{text-align:center;font-weight:700;margin:.18rem auto}
+button.cpu-selected:disabled{background:#fbd47c;color:#17283e;opacity:1;outline:3px solid #285b4b;outline-offset:-3px}
+.cpu-roll .moving{animation-delay:calc(900ms + var(--steps) * 260ms)}
+.cpu-roll .trail:not(.trail-first){animation-duration:260ms;animation-delay:calc(900ms + var(--position) * 260ms)}
+.cpu-roll .trail-first{animation-duration:1160ms}
+.cpu-roll.rolling .turn-controls,.overlay.cpu-landing{animation-delay:calc(1150ms + var(--steps) * 260ms)}
+.computer-updates{max-height:31vh;overflow:auto}
+.computer-updates p+p{margin-top:.23rem}
 .error{background:#fde8df;color:#7b2b16;padding:.8rem;border-radius:.65rem;margin-bottom:1rem}
 .game{max-width:95rem;margin:auto;padding:.7rem clamp(.4rem,2vw,1.5rem) 2rem}
 .game-header,.turn-status{display:flex;align-items:center;justify-content:space-between;gap:.5rem}

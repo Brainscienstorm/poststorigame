@@ -24,7 +24,26 @@
     {% for i in range(4) %}
       <fieldset class="person person-{{ i+1 }}">
         <legend>{{ tr('Player') }} {{ i+1 }}</legend>
-        <label>{{ tr('Name') }} <input type="text" name="name{{ i }}" placeholder="{{ tr('Your name') }}" maxlength="32" value="{{ form.get('name' ~ i,'') }}" {% if i == 0 %}required{% endif %}></label>
+        <label>{{ tr('Choose a player') }}
+          <select name="computer{{ i }}" class="cpu-pick">
+            <option value="">{{ tr('Human player') }}</option>
+            {% for preset, difficulty in computer_presets.items() %}
+            <option value="{{ preset }}" {% if form.get('computer' ~ i) == preset %}selected{% endif %}>{{ preset }} · {{ tr(['Easy', 'Medium', 'Hard'][difficulty - 1]) }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="cpu-style" role="group" aria-label="{{ tr('Computer play style') }}">
+          <span aria-hidden="true">{{ tr('Collaborative') }}</span>
+          <div class="cpu-style-dots">
+            {% for style in range(-2, 3) %}
+            <input type="radio" name="computer_style{{ i }}" value="{{ style }}"
+                   aria-label="{{ tr('Play style position {position} of 5', position=style + 3) }}"
+                   {% if form.get('computer_style' ~ i, 0)|int == style %}checked{% endif %}>
+            {% endfor %}
+          </div>
+          <span aria-hidden="true">{{ tr('Competitive') }}</span>
+        </div>
+        <label class="human-name">{{ tr('Name') }} <input type="text" name="name{{ i }}" placeholder="{{ tr('Your name') }}" maxlength="32" value="{{ form.get('name' ~ i,'') }}"></label>
         <label>{{ tr('Character') }}
           <select name="character{{ i }}">
           {% for name, icon in characters.items() %}<option value="{{ name }}" {% if form.get('character' ~ i) == name or (not form.get('character' ~ i) and loop.index0 == i) %}selected{% endif %}>{{ icon }} {{ tr(name) }}</option>{% endfor %}

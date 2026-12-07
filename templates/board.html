@@ -5,9 +5,9 @@
 {% endmacro %}
 {% macro player_panel(person, index, active=false, side='') %}
 <section class="player-panel {{ side }}{% if active %} active{% endif %}">
-  <div class="player-title"><span class="avatar p{{ index }}">{{ characters[person.character] }}</span><div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ tr('{count} move left' if g.actions == 1 else '{count} moves left', count=g.actions) }}{% else %}{{ tr('Your turn') }}{% endif %}</span>{% else %}<span>{{ tr('{count} skills', count=person.hand|length) }}</span>{% endif %}</div></div>
+  <div class="player-title"><span class="avatar p{{ index }}">{{ characters[person.character] }}</span><div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ tr('{count} move left' if g.actions == 1 else '{count} moves left', count=g.actions) }}{% elif not person.computer %}{{ tr('Your turn') }}{% endif %}</span>{% else %}<span>{{ tr('{count} skills', count=person.hand|length) }}</span>{% endif %}</div></div>
   {% if not active %}<details class="peek"><summary>{{ tr("Skills") }}</summary>{% endif %}
-  <span class="coin-balance">🪙 {{ person.coins }}</span>
+  <span class="coin-balance">🪙 {{ person.coins }}{% if person.computer %} · {{ tr('Computer') }} · {{ tr(['Easy', 'Medium', 'Hard'][person.computer - 1]) }}{% endif %}</span>
   {% set can_request = not active and not controls.trade and (g.players[g.active].hand or g.players[g.active].coins and g.players[g.active].hand|length < 6) %}
   {% if can_request %}<form method="post" action="{{ url_for('play') }}" class="hand">{{ identity() }}<input type="hidden" name="action" value="request_skill">{% else %}<div class="hand">{% endif %}
     {% for pile in ['General Skills'] + g.fields %}
@@ -36,7 +36,7 @@
   <form class="turn-controls" method="post" action="{{ url_for('play') }}">
     {{ identity() }}
     {% for action, title in [('roll','🎲 Roll'),('draw','🃏 Draw'),('build','🧱 Build'),('trade','🤝 Trade'),('pass','Pass')] %}
-      <div><button name="action" value="{{ action }}" {% if controls[action] %}disabled aria-describedby="reason-{{ action }}"{% endif %}>{{ tr(title) }}</button>
+      <div><button name="action" value="{{ action }}" {% if cpu_move and cpu_move.action == action %}class="cpu-selected"{% endif %} {% if controls[action] or cpu_move %}disabled{% endif %}{% if controls[action] %} aria-describedby="reason-{{ action }}"{% endif %}>{{ tr(title) }}</button>
       {% if controls[action] %}<small class="sr-only" id="reason-{{ action }}">{{ tr(controls[action]) }}</small>{% endif %}</div>
     {% endfor %}
   </form>
@@ -65,13 +65,17 @@
 </section>
 {% endmacro %}
 {% block content %}
-<main class="game{{ ' rolling' if g.movement }}" style="--steps:{{ g.die or 0 }}"{% if g.prompt %} inert{% endif %}>
+<main class="game{{ ' rolling' if g.movement }}{{ ' cpu-roll' if g.players[g.active].computer and g.movement }}" style="--steps:{{ g.die or 0 }}"{% if g.prompt %} inert{% endif %}>
   <header class="game-header"><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
-    <span class="turn-banner {{ 'new-turn' if g.switched }}" role="status">{{ characters[g.players[g.active].character] }} {{ tr('{name}’s turn', name=g.players[g.active].name) }}</span>
+    <div class="turn-heading">
+      <span class="turn-banner {{ 'new-turn' if g.switched }}" role="status">{{ characters[g.players[g.active].character] }} {{ tr('{name}’s turn', name=g.players[g.active].name) }}</span>
+      {% if not g.prompt and g.computer_result and not g.movement %}<p class="cpu-status" role="status">{{ msg(g.computer_result) }}</p>{% endif %}
+    </div>
     <span class="game-progress">{{ tr('{done} / {total} built', done=completed, total=projects_per_industry(g) * g.fields|length) }}</span>
     <div class="header-actions">
       {{ guide_link() }}
-      <details class="history"><summary>{{ tr("Game History") }}</summary><div class="history-sheet"><ol>{% for entry in g.history %}<li><small>{{ tr('Turn') }} {{ entry.turn }}</small> {{ msg(entry.text) }}</li>{% endfor %}</ol></div></details>
+      <details class="history"><summary>{{ tr("Game History") }}</summary><div class="history-sheet">
+        <ol>{% for entry in g.history %}<li><small>{{ tr('Turn') }} {{ entry.turn }}</small> {{ msg(entry.text) }}</li>{% endfor %}</ol></div></details>
       <details class="end-game"><summary>{{ tr("End Game") }}</summary>
         <div class="history-sheet"><p>{{ tr("End this game and see the results so far?") }}</p>
         <form method="post" action="{{ url_for('play') }}">{{ identity() }}<button class="danger" name="action" value="end_game">{{ tr("Yes, end this game") }}</button></form></div>
@@ -165,8 +169,10 @@
   {% endif %}
 </main>
 {% if g.prompt %}
-<section class="overlay {{ 'landing-overlay' if g.movement }}" style="--steps:{{ g.die or 0 }}">
+<section class="overlay {{ 'landing-overlay' if g.movement }}{{ ' cpu-landing' if g.players[g.active].computer and g.movement }}" style="--steps:{{ g.die or 0 }}">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
+    {% if g.computer_result and not g.movement %}<p class="cpu-status" role="status">{{ msg(g.computer_result) }}</p>{% endif %}
+    {% if cpu_move %}<p class="cpu-status" role="status">{{ tr('{name} is choosing…', name=g.players[cpu_move.player].name) }}</p>{% endif %}
     {% if g.event %}<p class="event-label">{{ tr("⚡ Life Event Card") }}</p>{% endif %}
     {% if g.prompt.detail %}<p class="prompt-detail">{{ msg(g.prompt.detail) }}</p>{% endif %}
     <h2 id="prompt-title">{{ msg(g.prompt.title) }}</h2>
@@ -201,13 +207,20 @@
     {% if g.prompt.changes %}<ul class="event-changes">{% for change in g.prompt.changes %}<li>{{ msg(change) }}</li>{% endfor %}</ul>{% endif %}
     <form method="post" action="{{ url_for('play') }}" class="choices">
       {{ identity() }}<input type="hidden" name="action" value="choose">
-      {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="1" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} required autofocus></label>{% endif %}
-      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if option[0] == 'skip' %}formnovalidate{% endif %} {% if loop.first and not g.prompt.price %}autofocus{% endif %}>{{ msg(label) }}</button>{% endfor %}
+      {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="1" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} {% if cpu_move %}value="{{ cpu_move.price if cpu_move.price is not none else '' }}" disabled{% else %}required autofocus{% endif %}></label>{% endif %}
+      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if cpu_move %}disabled{% if cpu_move.index == loop.index0 %} class="cpu-selected"{% endif %}{% elif loop.first and not g.prompt.price %}autofocus{% endif %} {% if option[0] == 'skip' %}formnovalidate{% endif %}>{{ msg(label) }}</button>{% endfor %}
     </form>
-    {% if g.prompt.back %}
+    {% if g.prompt.back and not cpu_move %}
     <form method="post" action="{{ url_for('play') }}" class="choice-back">{{ identity() }}<button name="action" value="choice_back">{{ tr('Back') }}</button></form>
     {% endif %}
   </div>
 </section>
+{% endif %}
+{% if cpu_move %}
+<form id="computer-step" method="post" action="{{ url_for('play') }}" data-delay="{{ cpu_delay }}">
+  {{ identity() }}<input type="hidden" name="action" value="computer_step">
+  <noscript><button type="submit">{{ tr('Show next computer move') }}</button></noscript>
+</form>
+<script defer src="{{ url_for('static', filename='computer-playback.js') }}"></script>
 {% endif %}
 {% endblock %}

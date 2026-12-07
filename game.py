@@ -247,8 +247,10 @@ def transfer(game, key, giver, receiver):
         f"{name(game, receiver)} {before[1]} → {sum(before)} ★.", 'stars')
 
 
-def prompt(game, title, options, detail=''):
+def prompt(game, title, options, detail='', *, actor=None):
     game['prompt'] = dict(title=title, options=options, detail=detail)
+    if actor is not None:
+        game['prompt']['actor'] = actor
 
 
 def start_event(game, force=None):
@@ -340,7 +342,7 @@ def draw_prompt(game, player, count, reason='You chose Draw.', *, paid=False):
         if paid:
             options.append(['Cancel', ['skip']])
         prompt(game, f'{name(game, player)}, return one skill first', options,
-               f'{reason} Your hand is full. Return one card before seeing your new skill.')
+               f'{reason} Your hand is full. Return one card before seeing your new skill.', actor=player)
     else:
         if paid:
             spend(game, 'draw')
@@ -366,7 +368,7 @@ def draw_cards(game, player, count):
         prompt(game, f'{name(game, player)}, keep one skill', [
             [card_label(game, card), ['keep', player, card, other]]
             for card, other in (cards, cards[::-1])
-        ], 'Special Surprise!')
+        ], 'Special Surprise!', actor=player)
         return
     reveal(game, player, cards[0])
 
@@ -492,7 +494,7 @@ def show_build_offer(game, key, placements, partner):
     else:
         label += ' · Your hands can only build this project with this split.'
     options.append(['Decline', ['build_decline', key, partner]])
-    prompt(game, f'{name(game, partner)}, build {project_name(key)} together?', options, label)
+    prompt(game, f'{name(game, partner)}, build {project_name(key)} together?', options, label, actor=partner)
 
 
 def requirements(field):
@@ -553,8 +555,8 @@ def deal_item(game, kind, item):
     return card_label(game, item) if kind == 'skill' else f'one star in {project_name(item)}'
 
 
-def offer_price(game, title, action, args, detail, maximum=None):
-    prompt(game, title, [['Send offer', [action, *args]], ['Cancel', ['skip']]], detail)
+def offer_price(game, title, action, args, detail, maximum=None, *, actor=None):
+    prompt(game, title, [['Send offer', [action, *args]], ['Cancel', ['skip']]], detail, actor=actor)
     game['prompt']['price'] = {'maximum': maximum}
 
 
@@ -583,10 +585,10 @@ def deal_option(game, action, args, price):
             options.append(['Counter with Build together', ['purchase_build', *args, price]])
         options.append(['Decline', ['trade_decline', seller]])
         prompt(game, f'{people[1]}, do you accept?', options,
-               f'{people[0]} offers {price} coins for {item_name}.')
+               f'{people[0]} offers {price} coins for {item_name}.', actor=seller)
     elif action == 'purchase_counter_price':
         offer_price(game, f'{people[1]}, name your price', 'send_counter_price', args,
-                    f'{people[0]} offered {extra[0]} coins for {item_name}.')
+                    f'{people[0]} offered {extra[0]} coins for {item_name}.', actor=seller)
     elif action == 'send_counter_price':
         require(isinstance(price, int) and price > 0, 'Enter a price of at least 1 coin.')
         game['players'][seller]['counters'] += 1
@@ -595,7 +597,7 @@ def deal_option(game, action, args, price):
         if price <= coins:
             options.insert(0, ['Accept', ['purchase_do', *args[:4], price]])
         prompt(game, f'{people[0]}, accept the new price?', options,
-               f'{people[1]} asks for {price} coins for {item_name}. You have {coins} coins.')
+               f'{people[1]} asks for {price} coins for {item_name}. You have {coins} coins.', actor=buyer)
     elif action == 'purchase_do':
         buy(game, buyer, seller, kind, item, extra[0])
     elif action == 'purchase_build':
@@ -604,14 +606,14 @@ def deal_option(game, action, args, price):
             label = describe_build(game, buyer, seller, key, placements)
             choices.append([label, ['send_purchase_build', *args[:4], key, placements]])
         prompt(game, f'{people[1]}, choose a project to build together',
-               choices + [['Cancel', ['skip']]], 'You will contribute the requested skill.')
+               choices + [['Cancel', ['skip']]], 'You will contribute the requested skill.', actor=seller)
     elif action == 'send_purchase_build':
         key, placements = extra
         game['players'][seller]['counters'] += 1
         prompt(game, f'{people[0]}, build together?', [
             ['Accept', ['purchase_build_do', *args]],
             ['Decline', ['trade_decline', buyer]],
-        ], describe_build(game, buyer, seller, key, placements) + ' · No coins change hands.')
+        ], describe_build(game, buyer, seller, key, placements) + ' · No coins change hands.', actor=buyer)
     elif action == 'purchase_build_do':
         key, placements = extra
         require(item in hand(game, seller) and any(card == item for _, card in placements))
@@ -728,14 +730,14 @@ def apply_option(game, option, price=None):
                     ['send_build_counter', key, placements, partner]]
                    for placements in build_counter_sets(game, key, initial, partner)]
         prompt(game, f'{name(game, partner)}, choose a different split',
-               choices + [['Back', ['build_offer_back', *args]]], 'Each player gets one star per card contributed.')
+               choices + [['Back', ['build_offer_back', *args]]], 'Each player gets one star per card contributed.', actor=partner)
     elif action == 'send_build_counter':
         key, placements, partner = args
         player = game['active']
         game['players'][partner]['counters'] += 1
         prompt(game, f'{name(game, player)}, accept this build counteroffer?', [
             ['Accept', ['build_counter_do', *args]], ['Decline', ['build_counter_decline', key, partner]],
-        ], describe_build(game, player, partner, key, placements))
+        ], describe_build(game, player, partner, key, placements), actor=player)
     elif action == 'build_counter_do':
         complete_build(game, *args)
     elif action == 'build_counter_decline':
@@ -781,7 +783,7 @@ def apply_option(game, option, price=None):
             offer += ' · This offer uses one move.'
         prompt(game, f'{name(game, target)}, do you accept?', [
             ['Accept', ['trade_do', *args]], ['Decline', ['trade_decline', target]]
-        ], offer)
+        ], offer, actor=target)
     elif action == 'trade_decline':
         log(game, f'{name(game, args[0])} declined the offer.', 'trade_declined')
     elif action == 'trade_do':

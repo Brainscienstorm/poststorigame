@@ -9,6 +9,7 @@ from time import sleep
 from flask import Flask, abort, redirect, render_template, request, url_for
 
 import game as rules
+from computer import PRESETS, apply_computer_move, computer_move
 from localization import LANGUAGES, localized_message, translator
 
 
@@ -23,7 +24,8 @@ def create_app(save_path=None, developer=False):
                                  awards=rules.AWARDS, board=enumerate, icons=rules.ICONS,
                                  skill=rules.skill, requirements=rules.requirements,
                                  project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
-                                 projects_per_industry=rules.projects_per_industry, field_complete=rules.field_complete)
+                                 projects_per_industry=rules.projects_per_industry, field_complete=rules.field_complete,
+                                 computer_presets=PRESETS)
 
     @app.after_request
     def no_cache(response):
@@ -119,7 +121,8 @@ def create_app(save_path=None, developer=False):
                 learning[category] = ', '.join(locale['msg'](project) for project in learning[category])
         return render_template('board.html', g=state, error=error, cells=cells,
                                 summaries=summaries, controls=available,
-                               learning=learning,
+                               learning=learning, cpu_move=computer_move(state) if not error else None,
+                               cpu_delay=2100 + 260 * len(state['movement']) if state.get('movement') else 1500,
                                completed=sum(all(slots) for slots in state['projects'].values()),
                                developer=developer, event_types=dict.fromkeys(rules.EVENTS),
                                metrics=rules.playtest_metrics(state) if developer else None, **locale)
@@ -154,7 +157,11 @@ def create_app(save_path=None, developer=False):
             try:
                 count = int(form.get('count', '1'))
                 rules.require(1 <= count <= 4, 'Choose one to four players.')
-                players = [(form.get(f'name{i}', ''), form.get(f'character{i}', '')) for i in range(count)]
+                choices = [form.get(f'computer{i}', '') for i in range(count)]
+                rules.require(all(not choice or choice in PRESETS for choice in choices), 'Choose a listed computer player.')
+                rules.require(any(not choice for choice in choices), 'Keep at least one human player.')
+                players = [(choice or form.get(f'name{i}', ''), form.get(f'character{i}', ''))
+                           for i, choice in enumerate(choices)]
                 seed = (form.get('seed') if developer else None) or token_hex(12)
                 mode = form.get('game_length', 'short')
                 state = rules.new_game(players, form.getlist('field'), seed, mode,
@@ -163,6 +170,11 @@ def create_app(save_path=None, developer=False):
                                        long_projects=form.get('long_projects', 2, type=int) if mode == 'full' else 2)
                 state['token'] = token_hex(24)
                 state['language'] = selected_language()
+                for i, (player, choice) in enumerate(zip(state['players'], choices)):
+                    if choice:
+                        style = form.get(f'computer_style{i}', 0, type=int)
+                        rules.require(style in range(-2, 3), 'Choose a position for the computer player.')
+                        player.update(computer=PRESETS[choice], computer_style=style)
                 save(state)
             except (ValueError, rules.RuleError) as error:
                 return page(None, str(error), form), 400
@@ -191,12 +203,20 @@ def create_app(save_path=None, developer=False):
                 elif action.startswith('dev_') and developer:
                     developer_command(state, action, request.form)
                 else:
+                    move = computer_move(state)
                     if action != 'toggle_learning':
                         state.update(movement=[], switched=False)
-                    choice = request.form.get('choice')
-                    price = request.form.get('price')
-                    rules.command(state, action, int(choice) if choice is not None else None,
-                                  card=request.form.get('card'), price=int(price) if price else None)
+                    if action == 'computer_step':
+                        rules.require(move is not None, 'It is your turn.')
+                        entries = apply_computer_move(state, move)
+                        state['computer_result'] = entries[-1] if entries else ''
+                    else:
+                        rules.require(move is None, 'Wait for the computer to finish its move.')
+                        state.pop('computer_result', None)
+                        choice = request.form.get('choice')
+                        price = request.form.get('price')
+                        rules.command(state, action, int(choice) if choice is not None else None,
+                                      card=request.form.get('card'), price=int(price) if price else None)
                 state['revision'] += 1
                 save(state)
             except (ValueError, rules.RuleError) as error:
