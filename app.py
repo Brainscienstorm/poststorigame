@@ -23,7 +23,7 @@ def create_app(save_path=None, developer=False):
                                  awards=rules.AWARDS, board=enumerate, icons=rules.ICONS,
                                  skill=rules.skill, requirements=rules.requirements,
                                  project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
-                                 game_lengths=rules.GAME_LENGTHS, field_complete=rules.field_complete)
+                                 projects_per_industry=rules.projects_per_industry, field_complete=rules.field_complete)
 
     @app.after_request
     def no_cache(response):
@@ -46,6 +46,8 @@ def create_app(save_path=None, developer=False):
                 upgrade_build_counteroffers(state)
             if state['version'] == 6:
                 upgrade_retired_skills(state)
+            if state['version'] == 7:
+                upgrade_playtest_rules(state)
                 save(state)
             return state
         return results
@@ -98,9 +100,11 @@ def create_app(save_path=None, developer=False):
         available_projects = set(rules.project_keys(state))
         for field in state['fields']:
             summaries[field] = []
-            for number in (1, 2):
-                slots = state['projects'].get(f'{field}|{number}')
-                if slots is None and number == 2 and f'{field}|2' not in available_projects:
+            shown_numbers = range(1, max(2, rules.projects_per_industry(state)) + 1)
+            for number in shown_numbers:
+                key = f'{field}|{number}'
+                slots = state['projects'].get(key)
+                if slots is None and number > 1 and key not in available_projects:
                     continue
                 slots = slots or [None] * rules.PROJECT_SIZE
                 totals = {p: sum(slot is not None and slot['owner'] == p for slot in slots)
@@ -108,8 +112,14 @@ def create_app(save_path=None, developer=False):
                 summaries[field].append(dict(number=number, slots=slots, totals=totals,
                                               missing=state['missing'].get(f'{field}|{number}', []),
                                               filled=sum(slot is not None for slot in slots)))
+        available = rules.controls(state)
+        learning = rules.learning_options(state, available)
+        for category in ('ready', 'shared'):
+            if category in learning:
+                learning[category] = ', '.join(locale['msg'](project) for project in learning[category])
         return render_template('board.html', g=state, error=error, cells=cells,
-                                summaries=summaries, controls=rules.controls(state),
+                                summaries=summaries, controls=available,
+                               learning=learning,
                                completed=sum(all(slots) for slots in state['projects'].values()),
                                developer=developer, event_types=dict.fromkeys(rules.EVENTS),
                                metrics=rules.playtest_metrics(state) if developer else None, **locale)
@@ -146,7 +156,11 @@ def create_app(save_path=None, developer=False):
                 rules.require(1 <= count <= 4, 'Choose one to four players.')
                 players = [(form.get(f'name{i}', ''), form.get(f'character{i}', '')) for i in range(count)]
                 seed = (form.get('seed') if developer else None) or token_hex(12)
-                state = rules.new_game(players, form.getlist('field'), seed, form.get('game_length', 'short'))
+                mode = form.get('game_length', 'short')
+                state = rules.new_game(players, form.getlist('field'), seed, mode,
+                                       tax_season=form.get('tax_season') == 'on',
+                                       trophy_mode=form.get('trophy_mode', 'celebration'),
+                                       long_projects=form.get('long_projects', 2, type=int) if mode == 'full' else 2)
                 state['token'] = token_hex(24)
                 state['language'] = selected_language()
                 save(state)
@@ -177,7 +191,8 @@ def create_app(save_path=None, developer=False):
                 elif action.startswith('dev_') and developer:
                     developer_command(state, action, request.form)
                 else:
-                    state.update(movement=[], switched=False)
+                    if action != 'toggle_learning':
+                        state.update(movement=[], switched=False)
                     choice = request.form.get('choice')
                     price = request.form.get('price')
                     rules.command(state, action, int(choice) if choice is not None else None,
@@ -212,7 +227,7 @@ def upgrade_game(state):
             state['prompt'] = None
             rules.draw_prompt(state, option[1], option[2])
             if command == 'draw_pile':
-                rules.spend(state)
+                rules.spend(state, 'draw')
             rules.advance(state)
         elif command in ('build_do', 'withdraw', 'transfer', 'exchange', 'consent'):
             state['prompt'] = None
@@ -286,10 +301,10 @@ def upgrade_complete_builds(state):
 
 def upgrade_game_modes(state):
     state.update(version=4, game_length='short', revision=state['revision'] + 1)
-    state['deck'].append(len(rules.EVENTS) - 1)
+    state['deck'].append(rules.EVENTS.index('extra_move'))
     if state['prompt'] and state['prompt']['options'][0][1][0] == 'trade_do':
         option = state['prompt']['options'][0][1]
-        rules.spend(state)
+        rules.spend(state, 'trade')
         state['prompt']['options'] = [['Accept', option], ['Decline', ['trade_decline', option[2]]]]
     if state['prompt'] and state['prompt']['options'][0][1][0] in ('build_target', 'build_do', 'build_list'):
         rules.show_build_list(state)
@@ -346,7 +361,7 @@ def upgrade_retired_skills(state):
     elif references_retired_card(pending['options'], set(state['retired'])):
         state['prompt'] = None
         if option[0] == 'make_room_random':
-            _, player, count, _ = option
+            _, player, count, _ = option[:4]
             rules.draw_prompt(state, player, count, 'Some skills were retired from your hand.')
         elif state['phase'] == 'landing' and option[0] in ('request_skill', 'consent', 'trade_do'):
             rules.trade_prompt(state, free=True)
@@ -360,6 +375,15 @@ def references_retired_card(option, retired):
     if isinstance(option, list):
         return any(references_retired_card(part, retired) for part in option)
     return isinstance(option, str) and option in retired
+
+
+def upgrade_playtest_rules(state):
+    state.update(version=8, tax_season=False, trophy_mode='competitive',
+                 used_actions=state.get('used_actions', []),
+                 actions=min(state['actions'], rules.ACTIONS), revision=state['revision'] + 1)
+    state['deck'].extend(range(rules.EVENTS.index('extra_move') + 1, len(rules.EVENTS)))
+    if state['phase'] == 'dice':
+        rules.command(state, 'dice_continue')
 
 
 def developer_command(state, action, form):

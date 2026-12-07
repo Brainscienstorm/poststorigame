@@ -18,7 +18,13 @@ Open [PostStori](http://127.0.0.1:5000/) in a browser. Press Ctrl+C in the termi
 
 Choose 🇫🇷 FR or 🇬🇧 EN on the setup screen. The selected language applies throughout the game and is stored with the active save. Games saved before localization continue in English.
 
-Choose one to four players and four industries. Short Game takes one project per industry (four total). Full Game takes two per industry (eight total) and unlocks each second project when the first is complete. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
+Choose one to four players. Short Game takes one project in each of four industries. In Long Game choose one to four industries and two, three, or four projects per industry. Each project unlocks the next in its industry. Roll, watch the die, and the token moves automatically. You can take up to two different actions. Draw, Build, and Trade can each be used once per turn. Back and Cancel are free before you confirm a choice. Pass ends your turn.
+
+Long Game starts with 8, 10, or 12 specialized cards per industry for a goal of 2, 3, or 4 projects. Each industry includes two specialized cards per planned project and one fixed spare of each of its four skills. The draw order is shuffled. It also adds one Money and one Management card per planned project, plus one spare of each type per selected industry.
+
+The board has four Life Event spaces. Repairs occur through industry-specific Life Event cards and cost one coin per star in the affected industry, up to the player's current balance. Tax Season is off by default. When enabled it collects progressive taxes on complete groups of ten coins at the end of each player's turn, before any round Payday.
+
+Choose Celebration for at most one earned trophy per player or Competitive for all earned trophies and category rankings.
 
 Open another player's Skills list and pick the card you want. Offer one of your own cards or offer coins. An ordinary trade, gift, or purchase offer uses one move when sent. On a Swap Skills space, choose one card to give and one to take. The swap is free and does not require approval.
 
@@ -30,7 +36,7 @@ On a Build Together offer, the partner can counter with a different ownership sp
 
 After each full round, every player earns one coin for playing and one more for each star they own on a finished project. Players can offer coins for a star in a project they already share. Buying the star transfers future income and leaves the skill and its contribution credit with the project.
 
-When an industry finishes its last project, its unused specialized skills leave every hand and the draw supply. This happens after the first project in Short Game and after the second in Full Game. General skills stay available for other industries.
+When an industry finishes its last project, its unused specialized skills leave every hand and the draw supply. General skills stay available for other industries.
 
 The app saves one active game on this computer. Refreshing or restarting the app resumes the current turn and any choice in progress. Choose End Game and confirm to see results early. The active save is deleted at completion or confirmed early ending. Results include coin balances and prizes, and stay available until you start a new game or stop Flask.
 

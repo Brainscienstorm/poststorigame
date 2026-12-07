@@ -51,10 +51,102 @@ def shared(g, field='Bakery', done=False):
 
 
 class RulesTests(unittest.TestCase):
+    def test_long_game_supplies_enough_cards_for_every_project(self):
+        for target, specialized, general in [(2, 8, 12), (3, 10, 16), (4, 12, 20)]:
+            g = r.new_game([('Alex', 'Bee')], FIELDS, 'long-supply', 'full', long_projects=target)
+            clear_hands(g)
+            general_counts = Counter(r.skill(g, c) for c in g['piles'][r.GENERAL])
+            self.assertEqual(general_counts, Counter({kind: general for kind in r.GENERAL_TYPES}))
+            for field in FIELDS:
+                counts = Counter(r.skill(g, c) for c in g['piles'][field])
+                self.assertEqual(sum(counts.values()), specialized)
+                copies, extra = divmod(2 * target, len(r.FIELDS[field][1:]))
+                self.assertEqual(counts, {skill: copies + 1 + int(i < extra)
+                                          for i, skill in enumerate(r.FIELDS[field][1:])})
+                self.assertGreater(specialized - (2 * (target - 1)), max(counts.values()))
+                for number in range(1, target + 1):
+                    indexed = [r.skill(g, c) for c in g['piles'][field]]
+                    for exact in list(dict.fromkeys(indexed))[:2]:
+                        give(g, 0, field, exact)
+                    for exact in r.GENERAL_TYPES:
+                        give(g, 0, r.GENERAL, exact)
+                    g.update(phase='actions', actions=2, used_actions=[])
+                    self.assertIn(f'{field}|{number}', list(r.project_keys(g)))
+                    if number < target:
+                        self.assertNotIn(f'{field}|{number+1}', list(r.project_keys(g)))
+                    build(g, f'{field}|{number}', 4)
+                self.assertTrue(r.field_complete(g, field))
+                self.assertFalse(g['piles'][field])
+            self.assertEqual(g['phase'], 'finished')
+            self.assertEqual(len(g['projects']), target * 4)
+            r.validate(g)
+
+    def test_long_game_accepts_one_industry_and_caps_the_selection_at_four(self):
+        players = [(f'Player {i}', 'Bee') for i in range(1, 5)]
+        g = r.new_game(players, ['School'], 'small-long-game', 'full', long_projects=2)
+        self.assertEqual(len(g['cards']), 14)
+        self.assertEqual(len(g['piles']['School']) + sum(
+            g['cards'][card]['pile'] == 'School' for person in g['players'] for card in person['hand']), 8)
+        with self.assertRaises(r.RuleError):
+            r.new_game(players, list(r.FIELDS)[:5], 'too-many', 'full', long_projects=4)
+        r.validate(g)
+
+    def test_roll_moves_automatically_and_draft_navigation_is_free(self):
+        from unittest.mock import patch
+
+        g = game()
+        with patch.object(r, 'rng', return_value=Random(2)):
+            r.command(g, 'roll')
+        self.assertEqual(g['players'][0]['position'], 1)
+        self.assertEqual(g['movement'], [0, 1])
+        self.assertEqual(g['phase'], 'actions')
+        r.command(g, 'trade')
+        original = g['prompt']['options'].copy()
+        choose(g, 'request_skill')
+        r.command(g, 'choice_back')
+        self.assertEqual(g['prompt']['options'], original)
+        choose(g, 'skip')
+        self.assertEqual(g['actions'], 2)
+        self.assertFalse(g['used_actions'])
+        self.assertEqual(g['players'][0]['offers'], 0)
+        r.command(g, 'pass')
+        self.assertEqual(g['active'], 1)
+
+    def test_tax_season_is_progressive_and_applies_before_payday(self):
+        for enabled in (False, True):
+            g = game(1)
+            g.update(tax_season=enabled, phase='actions', actions=2, first=0)
+            g['players'][0]['coins'] = 60
+            r.command(g, 'pass')
+            self.assertEqual(g['players'][0]['coins'], 55 if enabled else 61)
+
+    def test_repairs_charge_current_owners_only_and_never_create_debt(self):
+        g = game()
+        shared(g, 'School', done=True)
+        g['players'][0]['coins'] = 1
+        g['players'][1]['coins'] = 5
+        self.assertFalse(r.event_options(g, 'repair_bakery'))
+        r.start_event(g, 'repair_school')
+        self.assertEqual(g['event']['title'], 'School Repairs')
+        self.assertEqual([p['coins'] for p in g['players']], [0, 3])
+        r.validate(g)
+
+    def test_celebration_awards_one_trophy_per_player_without_changing_scores(self):
+        g = game(2)
+        g['players'][0].update(coins=10, counters=3)
+        g['players'][1].update(coins=5, counters=1)
+        g['trophy_mode'] = 'celebration'
+        celebration = r.award_results(g)
+        self.assertEqual([p['awards'] for p in celebration], [['Most Coins at the End'], ['Best Negotiator']])
+        g['trophy_mode'] = 'competitive'
+        competitive = r.award_results(g)
+        self.assertEqual(competitive[0]['awards'], ['Most Coins at the End', 'Best Negotiator'])
+        self.assertEqual([p['scores'] for p in celebration], [p['scores'] for p in competitive])
+
     def test_last_project_retires_only_that_industry_from_all_hands_and_supply(self):
         for mode, count in [('short', 1), ('full', 2)]:
             g = game()
-            g['game_length'] = mode
+            g.update(game_length=mode, project_target=count)
             clear_hands(g)
             spare = give(g, 1, 'School', 'Writing')
             unrelated = give(g, 1, 'Bakery', 'Making Batter')
@@ -63,7 +155,7 @@ class RulesTests(unittest.TestCase):
                     give(g, 0, 'School', exact)
                 for exact in r.GENERAL_TYPES:
                     give(g, 0, r.GENERAL, exact)
-                g.update(phase='actions', actions=2)
+                g.update(phase='actions', actions=2, used_actions=[])
                 build(g, f'School|{number}', 4)
                 if number < count:
                     self.assertIn(spare, r.hand(g, 1))
@@ -124,7 +216,7 @@ class RulesTests(unittest.TestCase):
                 r.show_build_offer(g, 'School|1', initial, 1)
         self.assertEqual(Counter(slot['owner'] for slot in g['projects']['School|1']), {0: 2, 1: 2})
         self.assertEqual(g['actions'], 1)
-        self.assertEqual(g['players'][1]['counters'], 1)
+        self.assertEqual(g['players'][1]['counters'], 2)
         r.validate(g)
 
     def test_purchase_can_counter_with_a_build_using_the_exact_requested_card(self):
@@ -165,10 +257,17 @@ class RulesTests(unittest.TestCase):
             choose(g, 'send_purchase', price=3)
             choose(g, 'purchase_counter_price')
             choose(g, 'send_counter_price', price=5)
+            self.assertEqual(g['players'][0]['offers'], 1)
+            self.assertEqual(g['players'][1]['counters'], 1)
             choose(g, 'purchase_do' if accept else 'trade_decline')
             self.assertEqual(card in r.hand(g, 0), accept)
             self.assertEqual([p['coins'] for p in g['players']], [4, 5] if accept else [9, 0])
             self.assertEqual(g['actions'], 1)
+            self.assertEqual(g['players'][1]['counters'], 1)
+            g['trophy_mode'] = 'competitive'
+            players = r.award_results(g)
+            self.assertIn('Best Team Player', players[0]['awards'])
+            self.assertIn('Best Negotiator', players[1]['awards'])
             r.validate(g)
 
     def test_star_purchase_changes_income_without_moving_card_or_credit(self):
@@ -240,8 +339,8 @@ class RulesTests(unittest.TestCase):
 
     def test_board_and_lap(self):
         self.assertEqual(Counter(r.BOARD), {
-            'Start': 1, 'Neutral': 16, 'Get a Skill': 8, 'Lose a Skill': 3,
-            'Swap Skills': 4, 'Change Plans': 2, 'Life Event Card': 2})
+            'Start': 1, 'Neutral': 14, 'Get a Skill': 8, 'Lose a Skill': 3,
+            'Swap Skills': 4, 'Change Plans': 2, 'Life Event Card': 4})
         for start, die, laps in [(35, 1, 1), (34, 2, 1), (0, 1, 0)]:
             g = game()
             g['players'][0]['position'] = start
@@ -280,10 +379,9 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(g['actions'], 1)
         self.assertIn('got a skill', g['prompt']['title'])
         choose(g, 'skip')
-        r.command(g, 'draw')
-        choose(g, 'make_room_random')
-        self.assertEqual(g['active'], 0)
-        choose(g, 'skip')
+        with self.assertRaises(r.RuleError):
+            r.command(g, 'draw')
+        r.command(g, 'pass')
         self.assertEqual(g['active'], 1)
         self.assertEqual(g['phase'], 'roll')
         self.assertTrue(g['switched'])
@@ -304,7 +402,7 @@ class RulesTests(unittest.TestCase):
 
     def test_flexible_projects_use_any_two_school_skills(self):
         g = game()
-        g['game_length'] = 'full'
+        g.update(game_length='full', project_target=2)
         clear_hands(g)
         for p, school_skills in enumerate([('Math', 'Writing'), ('Teaching', 'Reading')]):
             for exact in school_skills:
@@ -315,7 +413,7 @@ class RulesTests(unittest.TestCase):
         build(g, 'School|1', 4)
         self.assertTrue(all(g['projects']['School|1']))
         self.assertEqual(r.owners(g['projects']['School|1']), {0})
-        g.update(phase='actions', active=1, actions=2)
+        g.update(phase='actions', active=1, actions=2, used_actions=[])
         build(g, 'School|2', 4)
         self.assertTrue(all(g['projects']['School|2']))
         self.assertFalse(any('Project 3' in label for label, _ in r.build_options(g, 1)))
@@ -470,7 +568,7 @@ class RulesTests(unittest.TestCase):
     def test_eligible_deck_and_surprise(self):
         g = game(1)
         clear_hands(g)
-        self.assertEqual(len(g['deck']), 15)
+        self.assertEqual(len(g['deck']), len(r.EVENTS))
         self.assertFalse(r.event_options(g, 'mine'))
         self.assertFalse(r.event_options(g, 'oops'))
         g.update(deck=[12, 13, 2, 3], discard=[i for i in range(len(r.EVENTS)) if i not in [12, 13, 2, 3]],
@@ -496,7 +594,8 @@ class RulesTests(unittest.TestCase):
         choose(g, 'skip')
         r.validate(g)
         r.start_event(g, 'extra_move')
-        self.assertEqual(g['actions'], 3)
+        self.assertEqual(g['actions'], 1)
+        self.assertEqual(g['event']['title'], 'Bonus Draw!')
 
     def test_trade_requests_a_card_from_another_hand_and_requires_consent(self):
         g = game()
@@ -509,7 +608,7 @@ class RulesTests(unittest.TestCase):
         choose(g, 'trade_decline')
         self.assertEqual(original, [p['hand'] for p in g['players']])
         self.assertEqual(g['actions'], 1)
-        g['actions'] = 2
+        g.update(actions=2, used_actions=[])
         r.command(g, 'trade')
         choose(g, 'request_skill', lambda op: op[1] == original[1][1])
         choose(g, 'consent', lambda op: op[-1] is not None)
@@ -517,13 +616,14 @@ class RulesTests(unittest.TestCase):
         self.assertIn(original[0][0], r.hand(g, 1))
         self.assertIn(original[1][1], r.hand(g, 0))
         self.assertEqual(g['actions'], 1)
+        g.update(actions=1, used_actions=[])
         r.command(g, 'trade')
         choose(g, 'gift_target')
         choose(g, 'consent', lambda op: op[-1] is None)
         choose(g, 'trade_decline')
         self.assertEqual(g['actions'], 0)
         self.assertEqual(len(r.hand(g, 1)), 2)
-        g.update(active=0, phase='actions', actions=2)
+        g.update(active=0, phase='actions', actions=2, used_actions=[])
         r.command(g, 'trade')
         choose(g, 'gift_target')
         choose(g, 'consent', lambda op: op[-1] is None)
@@ -584,6 +684,49 @@ class RulesTests(unittest.TestCase):
 
 
 class BrowserRouteTests(unittest.TestCase):
+    def test_long_game_setup_saves_four_projects_per_industry(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'game.json'
+            client = create_app(path).test_client()
+            html = client.get('/').get_data(as_text=True)
+            self.assertIn('4 projects per industry', html)
+            token = search(r'name="token" value="([^"]+)"', html)[1]
+            response = client.post('/start', data={'token': token, 'count': 1, 'name0': 'Alex',
+                                                   'character0': 'Bee', 'field': FIELDS,
+                                                   'game_length': 'full', 'long_projects': 4}, follow_redirects=True)
+            self.assertIn('0 / 16 built', response.get_data(as_text=True))
+            g = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(g['project_target'], 4)
+            self.assertEqual(len(g['cards']), 88)
+            r.validate(g)
+
+    def test_learning_mode_belongs_to_each_player_and_preserves_the_turn(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'game.json'
+            g = game()
+            g.update(token='test', language='fr')
+            path.write_text(json.dumps(g), encoding='utf-8')
+            client = create_app(path).test_client()
+            response = client.post('/play', data={'token': 'test', 'revision': 0, 'action': 'toggle_learning'},
+                                   follow_redirects=True)
+            html = response.get_data(as_text=True)
+            self.assertIn('Mode apprentissage', html)
+            self.assertIn('Lance le dé pour commencer ton tour.', html)
+            self.assertIn('Règles et objectif', html)
+            saved = json.loads(path.read_text(encoding='utf-8'))
+            self.assertTrue(saved['players'][0]['learning'])
+            self.assertFalse(saved['players'][1].get('learning'))
+            self.assertEqual(saved['phase'], g['phase'])
+            for key in ('rng', 'turn', 'actions', 'history', 'projects', 'piles'):
+                self.assertEqual(saved[key], g[key])
+            saved['active'] = 1
+            path.write_text(json.dumps(saved), encoding='utf-8')
+            html = client.get('/').get_data(as_text=True)
+            self.assertNotIn('Lance le dé pour commencer ton tour.', html)
+            saved['active'] = 0
+            path.write_text(json.dumps(saved), encoding='utf-8')
+            self.assertIn('Lance le dé pour commencer ton tour.', client.get('/').get_data(as_text=True))
+
     def test_setup_language_is_saved_and_used_through_french_results(self):
         with TemporaryDirectory() as temp:
             path = Path(temp) / 'game.json'
@@ -591,9 +734,14 @@ class BrowserRouteTests(unittest.TestCase):
             english = client.get('/').get_data(as_text=True)
             self.assertIn('flag flag-fr', english)
             self.assertIn('flag flag-en', english)
+            self.assertIn('About Tax Season', english)
+            self.assertIn('About Trophy Mode', english)
+            self.assertIn('Suggested for ages 12 and up.', english)
             french = client.get('/language/fr', follow_redirects=True).get_data(as_text=True)
             self.assertIn('<html lang="fr">', french)
             self.assertIn('Partie courte', french)
+            self.assertIn('À propos de la saison des impôts', french)
+            self.assertIn('Conseillé à partir de 12 ans.', french)
             self.assertNotIn('Short Game', french)
             token = search(r'name="token" value="([^"]+)"', french)[1]
             response = client.post('/start', data={'token': token, 'count': 1, 'name0': 'Élie',
@@ -650,6 +798,7 @@ class BrowserRouteTests(unittest.TestCase):
             path = Path(temp) / 'game.json'
             g = game()
             g['players'][0].update(coins=5, counters=2)
+            g['trophy_mode'] = 'competitive'
             g['token'] = 'test'
             path.write_text(json.dumps(g), encoding='utf-8')
             client = create_app(path).test_client()
@@ -743,7 +892,8 @@ class BrowserRouteTests(unittest.TestCase):
                     action = options[0][0]
                     ordinal = 0
                     if action == 'make_room_random':
-                        ordinal = min(range(len(options)), key=lambda i: card_value(options[i][-1]))
+                        ordinal = min((i for i, option in enumerate(options) if option[0] == 'make_room_random'),
+                                      key=lambda i: card_value(options[i][3]))
                     elif action == 'keep':
                         ordinal = max(range(len(options)), key=lambda i: card_value(options[i][2]))
                     elif action == 'build_target':
@@ -758,10 +908,12 @@ class BrowserRouteTests(unittest.TestCase):
                     data['action'] = 'roll'
                 elif g['phase'] == 'dice':
                     data['action'] = 'dice_continue'
-                elif r.build_options(g, 0):
+                elif not r.controls(g)['build'] and r.build_options(g, 0):
                     data['action'] = 'build'
-                else:
+                elif not r.controls(g)['draw']:
                     data['action'] = 'draw'
+                else:
+                    data['action'] = 'pass'
                 response = client.post('/play', data=data)
                 self.assertEqual(response.status_code, 303)
                 if not path.exists():
@@ -770,7 +922,7 @@ class BrowserRouteTests(unittest.TestCase):
                              f"{g['projects']} {g['history'][-12:]}")
             html = client.get('/').get_data(as_text=True)
             self.assertIn(f'You built all {goal} projects!', html)
-            self.assertIn(f'Stars in finished projects</dt><dd>{stars}', html)
+            self.assertRegex(html, rf'Stars in finished projects\s*</dt>\s*<dd>{stars}</dd>')
             self.assertIn('Project champion', html)
             self.assertIn('Start Game', create_app(path).test_client().get('/').get_data(as_text=True))
 

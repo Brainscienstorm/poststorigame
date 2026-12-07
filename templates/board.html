@@ -27,21 +27,48 @@
   {% if can_request %}</form>{% else %}</div>{% endif %}
   {% if not active %}</details>{% endif %}
   {% if active %}
+  <form class="learning-toggle" method="post" action="{{ url_for('play') }}">
+    {{ identity() }}
+    <button name="action" value="toggle_learning" aria-pressed="{{ 'true' if person.learning else 'false' }}">
+      {{ tr('Learning Mode') }} · {{ tr('On' if person.learning else 'Off') }}
+    </button>
+  </form>
   <form class="turn-controls" method="post" action="{{ url_for('play') }}">
     {{ identity() }}
-    {% for action, title in [('roll','🎲 Roll'),('draw','🃏 Draw'),('build','🧱 Build'),('trade','🤝 Trade')] %}
+    {% for action, title in [('roll','🎲 Roll'),('draw','🃏 Draw'),('build','🧱 Build'),('trade','🤝 Trade'),('pass','Pass')] %}
       <div><button name="action" value="{{ action }}" {% if controls[action] %}disabled aria-describedby="reason-{{ action }}"{% endif %}>{{ tr(title) }}</button>
       {% if controls[action] %}<small class="sr-only" id="reason-{{ action }}">{{ tr(controls[action]) }}</small>{% endif %}</div>
     {% endfor %}
   </form>
+  {% if learning.phase %}
+  <section class="learning-panel" aria-label="{{ tr('Learning Mode') }}">
+    {% if learning.phase == 'roll' %}<p>{{ tr('Roll the die to start your turn.') }}</p>
+    {% elif learning.phase == 'actions' %}
+      <p><strong>{{ tr('Your options') }}</strong>
+      {% if learning.draw %}{{ tr('Draw a random skill.') }}{% else %}{{ tr(controls.draw) }}{% endif %}
+      {% if learning.trade %}{{ tr('Trade cards or make an offer.') }}{% else %}{{ tr(controls.trade) }}{% endif %}
+      {% if learning.build and not learning.ready and not learning.shared %}{{ tr('Open Build to see which cards you still need.') }}{% endif %}</p>
+      {% if learning.ready %}<p>{{ tr('You can build alone: {projects}', projects=learning.ready) }}</p>{% endif %}
+      {% if learning.shared %}<p>{{ tr('You can offer to build together: {projects}', projects=learning.shared) }}</p>{% endif %}
+    {% else %}<p>{{ tr('Follow the rule on the space you landed on.') }}</p>{% endif %}
+    <details class="learning-rules"><summary>{{ tr('Rules & Goal') }}</summary>
+      <div class="learning-guide">
+        <p>{{ tr('Finish {count} project(s) in each chosen industry to win together.', count=projects_per_industry(g)) }}</p>
+        <p>{{ tr('Roll and follow the rule on your space. Then use your moves to draw, build or trade. You can hold up to six cards.') }}</p>
+        <p>{{ tr('A project needs two different skills from its industry, one Money Skill and one Management Skill. Build alone or with a partner. Each card you contribute earns one star.') }}</p>
+        <p>{{ tr('After everyone takes a turn, you earn one coin for playing and one per star you own. You can offer coins for a skill or a star in a project you share.') }}</p>
+      </div>
+    </details>
+  </section>
+  {% endif %}
   {% endif %}
 </section>
 {% endmacro %}
 {% block content %}
-<main class="game"{% if g.prompt %} inert{% endif %}>
+<main class="game{{ ' rolling' if g.movement }}" style="--steps:{{ g.die or 0 }}"{% if g.prompt %} inert{% endif %}>
   <header class="game-header"><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
     <span class="turn-banner {{ 'new-turn' if g.switched }}" role="status">{{ characters[g.players[g.active].character] }} {{ tr('{name}’s turn', name=g.players[g.active].name) }}</span>
-    <span class="game-progress">{{ tr('{done} / {total} built', done=completed, total=game_lengths[g.game_length] * g.fields|length) }}</span>
+    <span class="game-progress">{{ tr('{done} / {total} built', done=completed, total=projects_per_industry(g) * g.fields|length) }}</span>
     <div class="header-actions">
       <details class="history"><summary>{{ tr("Game History") }}</summary><div class="history-sheet"><ol>{% for entry in g.history %}<li><small>{{ tr('Turn') }} {{ entry.turn }}</small> {{ msg(entry.text) }}</li>{% endfor %}</ol></div></details>
       <details class="end-game"><summary>{{ tr("End Game") }}</summary>
@@ -70,7 +97,7 @@
         {% for p, person in cell.players %}<span class="marker p{{ p }} {{ 'moving' if p == g.active and g.movement else '' }}" style="--steps:{{ g.die or 0 }}" title="{{ person.name }}" aria-label="{{ person.name }}">{{ characters[person.character] }}</span>{% endfor %}
         </div>
         {% if g.movement and cell.i in g.movement[:-1] %}
-        <span class="marker trail p{{ g.active }}" style="--position:{{ g.movement.index(cell.i) }}" aria-hidden="true">{{ characters[g.players[g.active].character] }}</span>
+        <span class="marker trail {{ 'trail-first' if cell.i == g.movement[0] }} p{{ g.active }}" style="--position:{{ g.movement.index(cell.i) }}" aria-hidden="true">{{ characters[g.players[g.active].character] }}</span>
         {% endif %}
       </div>
     {% endfor %}
@@ -80,7 +107,9 @@
       <article class="project field-{{ field|lower|replace(' ','-') }} {{ 'project-built' if instances[0].filled == project_size }}">
         <h2><span>{{ fields[field][0] }}</span> {{ tr(field) }}</h2>
         {% if field_complete(g, field) %}<p class="industry-complete">{{ tr("Complete · unused skills out of play") }}</p>{% endif %}
+        <div class="{{ 'long-project-list' if projects_per_industry(g) > 2 }}">
         {% for project in instances %}
+          <div class="project-instance">
           <details class="project-details">
           <summary><span>{{ tr('Project') }} {{ project.number }}</span><span class="progress" aria-label="{{ tr('{count} of {total} skills added', count=project.filled, total=project_size) }}">{% for slot in project.slots %}<span class="{{ 'complete' if slot else '' }}">{{ '★' if slot else '○' }}</span>{% endfor %}</span></summary>
           <div class="slots">
@@ -101,20 +130,19 @@
           {% endfor %}
           </ul>
           {% endif %}
+          </div>
         {% endfor %}
+        </div>
       </article>
       {% endfor %}
       </div>
-      <div class="dice-area {{ 'dice-pause' if g.phase == 'dice' }}" aria-label="{{ tr('Die') }}">
+      <div class="dice-area {{ 'dice-pause' if g.movement }}" aria-label="{{ tr('Die') }}">
         {% if g.die %}
         <div class="die-face" aria-label="{{ tr('Die shows {number}', number=g.die) }}">
           {% for cell in range(1,10) %}<span class="{{ 'pip' if cell in {1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]}[g.die] else '' }}"></span>{% endfor %}
         </div>
         <b class="die-number" aria-hidden="true">{{ g.die }}</b>
         {% else %}<span class="ready-die" aria-hidden="true">🎲</span>{% endif %}
-        {% if g.phase == 'dice' %}
-        <form method="post" action="{{ url_for('play') }}">{{ identity() }}<button class="primary" name="action" value="dice_continue" autofocus>{{ tr("Continue") }}</button></form>
-        {% endif %}
       </div>
     </div>
     </section>
@@ -136,11 +164,20 @@
   {% endif %}
 </main>
 {% if g.prompt %}
-<section class="overlay">
+<section class="overlay {{ 'landing-overlay' if g.movement }}" style="--steps:{{ g.die or 0 }}">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
     {% if g.event %}<p class="event-label">{{ tr("⚡ Life Event Card") }}</p>{% endif %}
     {% if g.prompt.detail %}<p class="prompt-detail">{{ msg(g.prompt.detail) }}</p>{% endif %}
     <h2 id="prompt-title">{{ msg(g.prompt.title) }}</h2>
+    {% if learning.prompt %}
+    <p class="learning-choice">
+      {% if learning.prompt == 'make_room_random' %}{{ tr('Choose a card to return. Then you can draw.') }}
+      {% elif learning.prompt == 'keep' %}{{ tr('Choose one of the two cards to keep. The other goes back.') }}
+      {% elif learning.prompt in ('trade_do', 'purchase_do', 'purchase_build_do', 'build_do', 'build_counter_do') and not g.prompt.project %}{{ tr('The buttons below show how you can respond. Read the offer before you choose.') }}
+      {% elif g.prompt.price %}{{ tr('Enter the number of coins you want to offer, then send it or cancel.') }}
+      {% else %}{{ tr('Choose from the options below.') }}{% endif %}
+    </p>
+    {% endif %}
     {% if error %}<p class="error" role="alert">{{ msg(error) }}</p>{% endif %}
     {% if g.prompt.project %}
     {% set field = g.prompt.project.split('|')[0] %}
@@ -166,6 +203,9 @@
       {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="1" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} required autofocus></label>{% endif %}
       {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if option[0] == 'skip' %}formnovalidate{% endif %} {% if loop.first and not g.prompt.price %}autofocus{% endif %}>{{ msg(label) }}</button>{% endfor %}
     </form>
+    {% if g.prompt.back %}
+    <form method="post" action="{{ url_for('play') }}" class="choice-back">{{ identity() }}<button name="action" value="choice_back">{{ tr('Back') }}</button></form>
+    {% endif %}
   </div>
 </section>
 {% endif %}

@@ -3,12 +3,16 @@
 <main class="results">
   <header><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori"><p class="confetti">✨ 🏆 ✨</p>
   {% if g.ended_early %}<h1>{{ tr("Game ended early") }}</h1><p>{{ tr('Here’s what you accomplished in {count} turns.', count=g.turn) }}</p>
-  {% else %}<h1>{{ tr('You built all {count} projects!', count=game_lengths[g.game_length] * g.fields|length) }}</h1><p>{{ tr('Finished in {count} turns.', count=g.turn) }}</p>{% endif %}</header>
+  {% else %}<h1>{{ tr('You built all {count} projects!', count=projects_per_industry(g) * g.fields|length) }}</h1><p>{{ tr('Finished in {count} turns.', count=g.turn) }}</p>{% endif %}</header>
   <div class="result-grid">
   {% for result in results %}
     <article><p class="confetti">{{ characters[g.players[loop.index0].character] }}</p><h2>{{ result.name }}</h2>
     {% for award in result.awards %}<h3>{{ tr(award) }}</h3>{% endfor %}
-    <dl>{% for score in result.scores %}<div><dt>{{ tr(['Stars in finished projects','Projects built together','Distinct skills + fields','Builder points','Coins at the end','Accepted counteroffers'][loop.index0]) }}</dt><dd>{{ score }}</dd></div>{% endfor %}</dl>
+    <dl>{% for score in result.scores %}
+      <div><dt>{{ tr(['Stars in finished projects','Team Player points','Distinct skills + fields','Builder points','Coins at the end','Counteroffers sent'][loop.index0]) }}
+      {% if loop.index0 == 1 %}<small>{{ tr('{offers} initial offers + {builds} shared builds', offers=result.offers, builds=result.shared_builds) }}</small>{% endif %}</dt>
+      <dd>{{ score }}{% if g.trophy_mode == 'competitive' and g.players|length > 1 %} · {{ tr('Rank {rank}', rank=result.ranks[loop.index0]) }}{% endif %}</dd></div>
+    {% endfor %}</dl>
     {% if result.projects %}<h4>{{ tr("Projects and skills") }}</h4><ul class="result-projects">
     {% for project in result.projects %}
       <li><strong>{{ msg(project.name) }}</strong> · {{ project.stars }}★ · {{ project.percent }}%

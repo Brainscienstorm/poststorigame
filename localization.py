@@ -9,6 +9,53 @@ LANGUAGES = ('en', 'fr')
 FRENCH = dict(line.split('|', 1) for line in """
 The Project Game|Le jeu des projets
 Every skill can build a story!|Avec tes talents, tout devient possible !
+Learning Mode|Mode apprentissage
+Pass|Passer
+Tax Season|Saison des impôts
+About Tax Season|À propos de la saison des impôts
+When on, players with enough coins pay tax at the end of their turn. The first 10 coins are tax-free, and higher amounts have higher rates.|Quand cette option est activée, les joueurs qui ont assez de pièces paient un impôt à la fin de leur tour. Les 10 premières pièces sont exemptées, puis le taux augmente par tranches.
+Example: If you have 60 coins, you pay 6 and keep 54. When off, there is no tax.|Exemple : si tu as 60 pièces, tu en paies 6 et tu en gardes 54. Si l’option est désactivée, il n’y a pas d’impôt.
+Trophy Mode|Mode des trophées
+About Trophy Mode|À propos du mode des trophées
+A good fit for younger players. Each player can earn one trophy, and trophy titles are shared out among eligible players.|Ce mode convient aux plus jeunes. Chaque joueur peut gagner un seul trophée. Les différents titres sont répartis entre les joueurs qui les ont mérités.
+Suggested for ages 12 and up. See rankings in each category. One player can win several trophies.|Conseillé à partir de 12 ans. Découvre le classement dans chaque catégorie. Un joueur peut gagner plusieurs trophées.
+Both modes play and score the same way.|Les règles et les scores sont les mêmes dans les deux modes.
+Celebration|Célébration
+Competitive|Compétition
+At most one trophy per player|Un trophée maximum par joueur
+All earned trophies and rankings|Tous les trophées et les classements
+Rank {rank}|Rang {rank}
+Choose a trophy mode.|Choisis un mode de trophées.
+You already used this action this turn.|Tu as déjà utilisé cette action ce tour-ci.
+Bonus Draw!|Pioche bonus !
+Equipment Breakdown|Panne de matériel
+School Repairs|Réparations à l’école
+Factory Repairs|Réparations à l’usine
+Roof Repairs|Réparation du toit
+Clinic Repairs|Réparations à la clinique
+Tractor Repairs|Réparation du tracteur
+Airplane Repairs|Réparation de l’avion
+On|Activé
+Off|Désactivé
+Your options|Tes options
+Rules & Goal|Règles et objectif
+Roll the die to start your turn.|Lance le dé pour commencer ton tour.
+The die tells you how many spaces to move. Choose Continue to move.|Le dé indique de combien de cases avancer. Choisis Continuer pour avancer.
+Follow the rule on the space you landed on.|Suis la règle de la case où tu es arrivé.
+Draw a random skill.|Pioche une carte au hasard.
+Trade cards or make an offer.|Échange des cartes ou fais une offre.
+Open Build to see which cards you still need.|Ouvre Construire pour voir les cartes qui te manquent.
+You can build alone: {projects}|Tu peux construire seul : {projects}
+You can offer to build together: {projects}|Tu peux proposer de construire ensemble : {projects}
+Finish one project in each of the four industries in Short Game, or two in each in Full Game.|En partie courte, terminez un projet dans chacun des quatre domaines. En partie complète, terminez-en deux par domaine.
+Roll and follow the rule on your space. Then use your moves to draw, build or trade. You can hold up to six cards.|Lance le dé et suis la règle de ta case. Utilise ensuite tes actions pour piocher, construire ou échanger. Tu peux garder jusqu’à six cartes.
+A project needs two different skills from its industry, one Money Skill and one Management Skill. Build alone or with a partner. Each card you contribute earns one star.|Pour un projet, il faut deux compétences différentes du même domaine, une carte Financement et une carte Organisation. Construis seul ou avec un partenaire. Chaque carte apportée te rapporte une étoile.
+After everyone takes a turn, you earn one coin for playing and one per star you own. You can offer coins for a skill or a star in a project you share.|Une fois que tout le monde a joué, tu gagnes une pièce pour ta participation et une par étoile que tu possèdes. Tu peux proposer des pièces pour une carte ou une étoile dans un projet partagé.
+Choose a card to return. Then you can draw.|Choisis une carte à rendre. Ensuite, tu peux piocher.
+Choose one of the two cards to keep. The other goes back.|Choisis l’une des deux cartes à garder. Rends l’autre.
+The buttons below show how you can respond. Read the offer before you choose.|Les boutons ci-dessous indiquent tes réponses possibles. Lis l’offre avant de choisir.
+Enter the number of coins you want to offer, then send it or cancel.|Indique le nombre de pièces que tu proposes, puis envoie ton offre ou annule.
+Choose from the options below.|Choisis parmi les options ci-dessous.
 Choose your language|Choisis ta langue
 How many players?|Combien de joueurs ?
 Player|Joueur
@@ -20,9 +67,20 @@ Fly|Mouche
 Beetle|Scarabée
 Ladybug|Coccinelle
 Choose 4 Big Projects|Choisis 4 types de projets
+Choose up to 4 industries|Choisis jusqu’à 4 domaines
+Choose one to four industries.|Choisis entre un et quatre domaines.
+Enter the players’ names and choose your industries.|Écris les prénoms et choisis les domaines.
 How long do you want to play?|Quelle durée de partie veux-tu ?
 Short Game|Partie courte
 Full Game|Partie complète
+Long Game|Partie longue
+Up to 4 projects per industry|Jusqu’à 4 projets par domaine
+Projects per industry|Projets par domaine
+{count} projects per industry|{count} projets par domaine
+More projects give you more chances to build together, buy shares, and sell shares. The game also takes longer.|Plus de projets, c’est plus d’occasions de construire ensemble, d’acheter des parts et d’en revendre. La partie dure aussi plus longtemps.
+Finish {count} project(s) in each chosen industry to win together.|Terminez {count} projet(s) dans chaque domaine choisi pour réussir ensemble.
+Choose Short Game or Long Game.|Choisis une partie courte ou longue.
+Choose 2, 3, or 4 projects per industry.|Choisis 2, 3 ou 4 projets par domaine.
 1 per industry · 4 projects|1 par domaine · 4 projets
 2 per industry · 8 projects|2 par domaine · 8 projets
 Enter the players’ names and choose four projects.|Écris les prénoms et choisis quatre types de projets.
@@ -92,6 +150,9 @@ Distinct skills + fields|Compétences et domaines différents
 Builder points|Points de construction
 Coins at the end|Pièces à la fin
 Accepted counteroffers|Contre-offres acceptées
+Counteroffers sent|Contre-offres envoyées
+Team Player points|Points d’esprit d’équipe
+{offers} initial offers + {builds} shared builds|{offers} offres initiales + {builds} projets partagés
 Projects and skills|Projets et compétences
 Contributed {skills}|Cartes apportées : {skills}
 Biggest Owner|Plus de parts
@@ -210,6 +271,9 @@ def translate(language, message, **values):
 MESSAGE_PATTERNS = """
 {name} goes first.|{name} commence.
 {name} takes a turn.|Au tour de {name}.
+{name} passed.|{name} a passé son tour.
+{name} paid {count} coins in taxes.|{name} a payé {count} pièce(s) d’impôts.
+{name} paid {count} coins for repairs ({total} stars).|{name} a payé {count} pièce(s) pour les réparations ({total} étoiles).
 {name}, return one skill first|{name}, rends d’abord une carte
 {name} got a skill!|{name} reçoit une carte !
 {name}, keep one skill|{name}, garde une carte
@@ -325,6 +389,13 @@ surprise|Belle surprise !
 oops|Oups !
 slow|Journée tranquille
 extra_move|Une action de plus
+repair_bakery|Panne de matériel
+repair_school|Réparations à l’école
+repair_cars|Réparations à l’usine
+repair_house|Réparation du toit
+repair_clinic|Réparations à la clinique
+repair_farm|Réparation du tracteur
+repair_airplane|Réparation de l’avion
 mine|Tout est à moi !
 yours|Ce n’est plus à moi !
 field_gain|Gain pour les propriétaires

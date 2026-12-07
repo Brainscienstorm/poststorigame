@@ -23,13 +23,23 @@ GAME_LENGTHS = {'short': 1, 'full': 2}
 SQUARES = {
     'Start': (0,), 'Get a Skill': (2, 6, 10, 15, 19, 23, 28, 33),
     'Lose a Skill': (7, 18, 30), 'Swap Skills': (4, 14, 21, 32),
-    'Change Plans': (12, 25), 'Life Event Card': (9, 27),
+    'Change Plans': (12, 25), 'Life Event Card': (9, 17, 27, 35),
 }
 ICONS = {'Start': '🏁', 'Get a Skill': '＋', 'Lose a Skill': '−', 'Swap Skills': '⇄',
          'Change Plans': '↻', 'Life Event Card': '⚡', 'Neutral': ''}
 BOARD = [next((label for label, cells in SQUARES.items() if i in cells), 'Neutral') for i in range(36)]
+REPAIR_EVENTS = {
+    'repair_bakery': ('Bakery', 'Equipment Breakdown'),
+    'repair_school': ('School', 'School Repairs'),
+    'repair_cars': ('Car Factory', 'Factory Repairs'),
+    'repair_house': ('House', 'Roof Repairs'),
+    'repair_clinic': ('Clinic', 'Clinic Repairs'),
+    'repair_farm': ('Farm', 'Tractor Repairs'),
+    'repair_airplane': ('Airplane', 'Airplane Repairs'),
+}
 EVENTS = ('lucky', 'surprise', 'oops', 'slow', 'field_gain', 'field_gain', 'field_loss',
-          'field_loss', 'skill_gain', 'skill_gain', 'skill_loss', 'skill_loss', 'mine', 'yours', 'extra_move')
+          'field_loss', 'skill_gain', 'skill_gain', 'skill_loss', 'skill_loss', 'mine', 'yours', 'extra_move',
+          *REPAIR_EVENTS)
 AWARDS = ('Biggest Owner', 'Best Team Player', 'Skill Explorer', 'Best Builder')
 
 
@@ -49,27 +59,42 @@ def rng(game):
     return random
 
 
-def new_game(players, fields, seed, game_length='short'):
+def new_game(players, fields, seed, game_length='short', *, tax_season=False, trophy_mode='celebration',
+             long_projects=2):
     require(1 <= len(players) <= 4 and all(
         name.strip() and character in CHARACTERS for name, character in players
     ), 'Give each player a name and a character.')
-    require(len(fields) == len(set(fields)) == 4 and all(f in FIELDS for f in fields),
-            'Choose exactly four Big Projects.')
-    require(game_length in GAME_LENGTHS, 'Choose Short Game or Full Game.')
-    game = dict(version=7, revision=0, seed=seed, rng=0, fields=fields, start=time(), retired=[],
-                game_length=game_length,
-                players=[dict(name=n.strip(), character=c, hand=[], position=0, coins=0, counters=0)
+    require(game_length in GAME_LENGTHS, 'Choose Short Game or Long Game.')
+    minimum = 4 if game_length == 'short' else 1
+    require(minimum <= len(fields) <= 4 and len(fields) == len(set(fields)) and all(f in FIELDS for f in fields),
+            'Choose exactly four Big Projects.' if minimum == 4 else 'Choose one to four industries.')
+    require(game_length == 'short' or long_projects in (2, 3, 4), 'Choose 2, 3, or 4 projects per industry.')
+    require(trophy_mode in ('celebration', 'competitive'), 'Choose a trophy mode.')
+    game = dict(version=8, revision=0, seed=seed, rng=0, fields=fields, start=time(), retired=[],
+                game_length=game_length, project_target=1 if game_length == 'short' else long_projects,
+                tax_season=tax_season, trophy_mode=trophy_mode, used_actions=[],
+                players=[dict(name=n.strip(), character=c, hand=[], position=0, coins=0, offers=0, counters=0)
                          for n, c in players], cards={}, piles={f: [] for f in [*fields, GENERAL]},
                 projects={}, missing={}, phase='roll', actions=0, turn=1, round=1, die=None, queue=[],
                 prompt=None, deck=list(range(len(EVENTS))), discard=[], event=None, history=[],
                 metrics={'ineligible': 0})
     for field in fields:
-        for pile, skills, copies in ((field, FIELDS[field][1:], 2), (GENERAL, GENERAL_TYPES, 4)):
-            for skill in skills:
-                for _ in range(copies):
-                    card = str(len(game['cards']))
-                    game['cards'][card] = {'skill': skill, 'pile': pile}
-                    game['piles'][pile].append(card)
+        skills = FIELDS[field][1:]
+        target = projects_per_industry(game)
+        if target == 1:
+            specialized = [skill for skill in skills for _ in range(2)]
+            general_copies = 4
+        else:
+            # Deal from a fixed base set plus one spare of every specialized skill.
+            copies, extra = divmod(2 * target, len(skills))
+            specialized = list(skills) * (copies + 1) + list(skills[:extra])
+            general_copies = target + 1
+        general = [skill for skill in GENERAL_TYPES for _ in range(general_copies)]
+        for pile, cards in ((field, specialized), (GENERAL, general)):
+            for skill in cards:
+                card = str(len(game['cards']))
+                game['cards'][card] = {'skill': skill, 'pile': pile}
+                game['piles'][pile].append(card)
     cards = list(game['cards'])
     rng(game).shuffle(cards)
     for player in game['players']:
@@ -107,10 +132,14 @@ def return_card(game, card):
     destination.append(card)
 
 
+def projects_per_industry(game):
+    return game.get('project_target', GAME_LENGTHS[game.get('game_length', 'short')])
+
+
 def field_complete(game, field):
     return field in game['fields'] and all(
         all(game['projects'].get(f'{field}|{number}', [None]))
-        for number in range(1, GAME_LENGTHS[game.get('game_length', 'short')] + 1)
+        for number in range(1, projects_per_industry(game) + 1)
     )
 
 
@@ -172,6 +201,11 @@ def lose(game, player, choices):
 def event_options(game, kind):
     p = game['active']
     total = sum(map(len, game['piles'].values()))
+    if kind in REPAIR_EVENTS:
+        field, _ = REPAIR_EVENTS[kind]
+        stars = Counter(slot['owner'] for key, slots in game['projects'].items()
+                        if key.split('|')[0] == field and all(slots) for slot in slots)
+        return {player: count for player, count in stars.items() if game['players'][player]['coins']}
     if kind in ('mine', 'yours'):
         return [key for key, slots in game['projects'].items() if p in owners(slots) and len(owners(slots)) > 1]
     if kind.startswith('field'):
@@ -199,7 +233,7 @@ def event_options(game, kind):
                     options[exact] = order(game, people)
         return options
     return {'lucky': total > 0, 'surprise': total >= 2,
-            'oops': bool(hand(game, p)), 'slow': True, 'extra_move': True}[kind]
+            'oops': bool(hand(game, p)), 'slow': True, 'extra_move': total > 0}[kind]
 
 
 def transfer(game, key, giver, receiver):
@@ -238,11 +272,14 @@ def start_event(game, force=None):
     p = game['active']
     options = eligibility[kind]
     titles = {'lucky': 'Lucky You!', 'surprise': 'Special Surprise!', 'oops': 'Oops!',
-              'slow': 'Slow Day!', 'extra_move': 'Extra Move!',
+              'slow': 'Slow Day!', 'extra_move': 'Bonus Draw!',
               'mine': "It’s All Mine!", 'yours': "Oops! It’s Not Mine!"}
     target = None
     affected = [p]
-    if isinstance(options, dict):
+    if kind in REPAIR_EVENTS:
+        _, title = REPAIR_EVENTS[kind]
+        affected = order(game, options)
+    elif isinstance(options, dict):
         target = rng(game).choice(list(options))
         affected = options[target]
         effect = 'Gets' if kind.endswith('gain') else 'Loses'
@@ -255,15 +292,18 @@ def start_event(game, force=None):
         f"{'Affected' if kind not in ('mine', 'yours') else 'Drawer'} · "
         + ', '.join(name(game, player) for player in affected), 'event')
     game['queue'].insert(0, ['event_done'])
-    if kind in ('lucky', 'surprise') or kind.endswith('gain'):
+    if kind in REPAIR_EVENTS:
+        for player in affected:
+            person = game['players'][player]
+            expense = min(person['coins'], options[player])
+            person['coins'] -= expense
+            log(game, f'{person["name"]} paid {expense} coins for repairs ({options[player]} stars).')
+    elif kind in ('lucky', 'surprise', 'extra_move') or kind.endswith('gain'):
         game['queue'][0:0] = [['draw', player, 2 if kind == 'surprise' else 1,
                                f'The Life Event “{title}” gives you a skill.'] for player in affected]
     elif kind == 'slow':
         game['actions'] = 1
         log(game, f'{name(game, p)} has one action this turn.')
-    elif kind == 'extra_move':
-        game['actions'] = ACTIONS + 1
-        log(game, f'{name(game, p)} has {game["actions"]} moves this turn.')
     elif kind == 'oops':
         lose(game, p, [(card, None, None) for card in hand(game, p)])
     elif kind.endswith('loss'):
@@ -289,15 +329,21 @@ def random_cards(game, count, excluded=None):
     return selected
 
 
-def draw_prompt(game, player, count, reason='You chose Draw.'):
+def draw_prompt(game, player, count, reason='You chose Draw.', *, paid=False):
     if sum(map(len, game['piles'].values())) < count:
         return
     if len(hand(game, player)) == CAP:
-        prompt(game, f'{name(game, player)}, return one skill first', [
-            [card_label(game, card), ['make_room_random', player, count, card]]
+        options = [
+            [card_label(game, card), ['make_room_random', player, count, card, paid]]
             for card in hand(game, player)
-        ], f'{reason} Your hand is full. Return one card before seeing your new skill.')
+        ]
+        if paid:
+            options.append(['Cancel', ['skip']])
+        prompt(game, f'{name(game, player)}, return one skill first', options,
+               f'{reason} Your hand is full. Return one card before seeing your new skill.')
     else:
+        if paid:
+            spend(game, 'draw')
         draw_cards(game, player, count)
 
 
@@ -455,9 +501,9 @@ def requirements(field):
 
 def project_keys(game):
     for field in game['fields']:
-        for number in range(1, GAME_LENGTHS[game.get('game_length', 'short')] + 1):
+        for number in range(1, projects_per_industry(game) + 1):
             key = f'{field}|{number}'
-            if number == 2 and not all(game['projects'].get(f'{field}|1', [None])):
+            if number > 1 and not all(game['projects'].get(f'{field}|{number - 1}', [None])):
                 continue
             if key not in game['projects']:
                 yield key
@@ -483,9 +529,11 @@ def fits(game, field, index, card):
 
 
 def finish_if_complete(game):
-    target = GAME_LENGTHS[game.get('game_length', 'short')]
+    target = projects_per_industry(game)
     finished = Counter(key.split('|')[0] for key, slots in game['projects'].items() if all(slots))
     if all(finished[field] >= target for field in game['fields']):
+        if game['phase'] == 'actions':
+            collect_tax(game)
         game['phase'] = 'finished'
         game['finished_at'] = time()
         log(game, 'All required projects are finished!', 'stars')
@@ -510,6 +558,11 @@ def offer_price(game, title, action, args, detail, maximum=None):
     game['prompt']['price'] = {'maximum': maximum}
 
 
+def record_initial_offer(game, player):
+    person = game['players'][player]
+    person['offers'] = person.get('offers', 0) + 1
+
+
 def deal_option(game, action, args, price):
     buyer, seller, kind, item, *extra = args
     people = [name(game, buyer), name(game, seller)]
@@ -521,8 +574,9 @@ def deal_option(game, action, args, price):
     elif action == 'send_purchase':
         require(isinstance(price, int) and 1 <= price <= game['players'][buyer]['coins'],
                 'Enter a price between 1 and the coins you have.')
-        spend(game)
-        options = [['Accept', ['purchase_do', *args, price, False]],
+        spend(game, 'trade')
+        record_initial_offer(game, buyer)
+        options = [['Accept', ['purchase_do', *args, price]],
                    ['Counter with a price', ['purchase_counter_price', *args, price]]]
         builds = list(purchase_build_sets(game, buyer, seller, item)) if kind == 'skill' else []
         if builds:
@@ -535,17 +589,15 @@ def deal_option(game, action, args, price):
                     f'{people[0]} offered {extra[0]} coins for {item_name}.')
     elif action == 'send_counter_price':
         require(isinstance(price, int) and price > 0, 'Enter a price of at least 1 coin.')
+        game['players'][seller]['counters'] += 1
         coins = game['players'][buyer]['coins']
         options = [['Decline', ['trade_decline', buyer]]]
         if price <= coins:
-            options.insert(0, ['Accept', ['purchase_do', *args[:4], price, True]])
+            options.insert(0, ['Accept', ['purchase_do', *args[:4], price]])
         prompt(game, f'{people[0]}, accept the new price?', options,
                f'{people[1]} asks for {price} coins for {item_name}. You have {coins} coins.')
     elif action == 'purchase_do':
-        amount, countered = extra
-        buy(game, buyer, seller, kind, item, amount)
-        if countered:
-            game['players'][seller]['counters'] += 1
+        buy(game, buyer, seller, kind, item, extra[0])
     elif action == 'purchase_build':
         choices = []
         for key, placements in purchase_build_sets(game, buyer, seller, item):
@@ -555,6 +607,7 @@ def deal_option(game, action, args, price):
                choices + [['Cancel', ['skip']]], 'You will contribute the requested skill.')
     elif action == 'send_purchase_build':
         key, placements = extra
+        game['players'][seller]['counters'] += 1
         prompt(game, f'{people[0]}, build together?', [
             ['Accept', ['purchase_build_do', *args]],
             ['Decline', ['trade_decline', buyer]],
@@ -563,7 +616,6 @@ def deal_option(game, action, args, price):
         key, placements = extra
         require(item in hand(game, seller) and any(card == item for _, card in placements))
         complete_build(game, key, placements, seller, prepaid=True)
-        game['players'][seller]['counters'] += 1
 
 
 def describe_build(game, buyer, seller, key, placements):
@@ -604,6 +656,19 @@ def pay_players(game):
         person['coins'] += amount
         game['payday'].append({'name': person['name'], 'stars': stars[p], 'amount': amount})
         log(game, f"Payday: {person['name']} earned {amount} coins (1 for playing + {stars[p]} for stars).")
+
+
+def collect_tax(game):
+    if not game.get('tax_season'):
+        return
+    person = game['players'][game['active']]
+    coins = person['coins']
+    tax = (max(0, min(coins, 50) - 10) // 10
+           + 2 * (max(0, min(coins, 100) - 50) // 10)
+           + 3 * (max(0, coins - 100) // 10))
+    if tax:
+        person['coins'] -= tax
+        log(game, f'{person["name"]} paid {tax} coins in taxes.')
 
 
 def end_early(game):
@@ -653,6 +718,9 @@ def apply_option(game, option, price=None):
         prompt(game, f'Choose how to build with {name(game, partner)}',
                choices + [['Back', ['build_target', key]]], project_name(key))
     elif action == 'build_offer':
+        record_initial_offer(game, game['active'])
+        show_build_offer(game, *args)
+    elif action == 'build_offer_back':
         show_build_offer(game, *args)
     elif action == 'build_counter':
         key, initial, partner = args
@@ -660,16 +728,16 @@ def apply_option(game, option, price=None):
                     ['send_build_counter', key, placements, partner]]
                    for placements in build_counter_sets(game, key, initial, partner)]
         prompt(game, f'{name(game, partner)}, choose a different split',
-               choices + [['Back', ['build_offer', *args]]], 'Each player gets one star per card contributed.')
+               choices + [['Back', ['build_offer_back', *args]]], 'Each player gets one star per card contributed.')
     elif action == 'send_build_counter':
         key, placements, partner = args
         player = game['active']
+        game['players'][partner]['counters'] += 1
         prompt(game, f'{name(game, player)}, accept this build counteroffer?', [
             ['Accept', ['build_counter_do', *args]], ['Decline', ['build_counter_decline', key, partner]],
         ], describe_build(game, player, partner, key, placements))
     elif action == 'build_counter_do':
         complete_build(game, *args)
-        game['players'][args[2]]['counters'] += 1
     elif action == 'build_counter_decline':
         key, partner = args
         log(game, f'{name(game, game["active"])} declined {name(game, partner)}’s counteroffer for {project_name(key)}.')
@@ -679,7 +747,9 @@ def apply_option(game, option, price=None):
     elif action == 'build_list':
         show_build_list(game)
     elif action == 'make_room_random':
-        player, count, card = args
+        player, count, card, *paid = args
+        if paid and paid[0]:
+            spend(game, 'draw')
         hand(game, player).remove(card)
         return_card(game, card)
         log(game, f'{name(game, player)} returned {skill(game, card)} (card {int(card) + 1}) to make room.')
@@ -697,7 +767,6 @@ def apply_option(game, option, price=None):
         return_card(game, card)
         log(game, f'{name(game, player)} exchanged {skill(game, card)}.', 'trade')
         reveal(game, player, random_cards(game, 1, excluded)[0])
-        spend(game)
     elif action == 'consent':
         player, target, card, other = args
         if game['phase'] == 'landing':
@@ -706,8 +775,9 @@ def apply_option(game, option, price=None):
         offer = f'{name(game, player)} offers {skill(game, card)}'
         if other is not None:
             offer += f' for {skill(game, other)}'
-        spend(game)
+        spend(game, 'trade')
         if game['phase'] == 'actions':
+            record_initial_offer(game, player)
             offer += ' · This offer uses one move.'
         prompt(game, f'{name(game, target)}, do you accept?', [
             ['Accept', ['trade_do', *args]], ['Decline', ['trade_decline', target]]
@@ -753,12 +823,15 @@ def complete_build(game, key, placements, partner=None, *, prepaid=False):
         log(game, f'{builders} built {project_name(key)} together.', 'shared')
     retire_field_skills(game, field)
     if not prepaid:
-        spend(game)
+        spend(game, 'build')
     finish_if_complete(game)
 
 
-def spend(game):
+def spend(game, action):
     if game['phase'] == 'actions':
+        used = game.setdefault('used_actions', [])
+        require(game['actions'] > 0 and action not in used, 'You already used this action this turn.')
+        used.append(action)
         game['actions'] -= 1
 
 
@@ -814,7 +887,7 @@ def advance(game):
 def roll(game, die=None):
     die = rng(game).randint(1, 6) if die is None else die
     require(1 <= die <= 6)
-    game.update(die=die, phase='dice', actions=ACTIONS, switched=False)
+    game.update(die=die, phase='dice', actions=ACTIONS, switched=False, used_actions=[])
     game['queue'].append(['move'])
 
 
@@ -835,28 +908,38 @@ def move_after_roll(game):
 
 
 def controls(game):
-    keys = ('roll', 'draw', 'build', 'trade')
+    keys = ('roll', 'draw', 'build', 'trade', 'pass')
     if game['phase'] == 'finished':
         return dict.fromkeys(keys, 'The game is finished.')
     if game['prompt']:
         return dict.fromkeys(keys, 'Finish the choice first.')
     if game['phase'] == 'roll':
-        return dict(roll='', draw='Roll first.', build='Roll first.', trade='Roll first.')
+        return {key: '' if key == 'roll' else 'Roll first.' for key in keys}
     if game['phase'] != 'actions':
         return dict.fromkeys(keys, 'Finish the board square first.')
     p = game['active']
-    result = dict(roll='You already rolled.')
+    result = {'roll': 'You already rolled.', 'pass': ''}
     legal = {
         'draw': (any(game['piles'].values()), 'All piles are empty.'),
         'build': (any(project_keys(game)), 'All projects are built.'),
         'trade': (trade_options(game, p, True), 'No trade is available.'),
     }
     for action, (available, message) in legal.items():
-        result[action] = 'No actions left.' if not game['actions'] else ('' if available else message)
+        if not game['actions']:
+            result[action] = 'No actions left.'
+        elif action in game.get('used_actions', []):
+            result[action] = 'You already used this action this turn.'
+        else:
+            result[action] = '' if available else message
     return result
 
 
 def command(game, action, index=None, card=None, price=None):
+    if action == 'toggle_learning':
+        require(game['phase'] != 'finished' and not game['prompt'])
+        player = game['players'][game['active']]
+        player['learning'] = not player.get('learning', False)
+        return
     if action == 'dice_continue':
         require(game['phase'] == 'dice')
         game['phase'] = 'landing'
@@ -866,11 +949,17 @@ def command(game, action, index=None, card=None, price=None):
         request_skill(game, card)
     elif action == 'choose':
         require(game['prompt'] is not None)
-        options = game['prompt']['options']
+        previous = game['prompt']
+        options = previous['options']
         require(index is not None and 0 <= index < len(options))
         option = options[index][1]
         game['prompt'] = None
         apply_option(game, option, price)
+        if game['prompt'] and option[0] in ('request_skill', 'gift_target', 'price_skill_or_star'):
+            game['prompt']['back'] = previous
+    elif action == 'choice_back':
+        require(game['prompt'] and game['prompt'].get('back'))
+        game['prompt'] = game['prompt']['back']
     else:
         available = controls(game)
         require(action in available and not available[action], available.get(action, 'Unknown action.'))
@@ -878,34 +967,53 @@ def command(game, action, index=None, card=None, price=None):
         if action == 'roll':
             game.pop('payday', None)
             roll(game)
-            return
+            game['phase'] = 'landing'
         elif action == 'draw':
-            draw_prompt(game, p, 1)
-            spend(game)
+            draw_prompt(game, p, 1, paid=True)
         elif action == 'build':
             show_build_list(game)
         elif action == 'trade':
             trade_prompt(game)
+        elif action == 'pass':
+            log(game, f'{name(game, p)} passed.')
+            game['actions'] = 0
     advance(game)
     advance_turn_if_needed(game)
+
+
+def learning_options(game, available):
+    if not game['players'][game['active']].get('learning'):
+        return {}
+    if game['prompt']:
+        return {'prompt': game['prompt']['options'][0][1][0]}
+    if game['phase'] != 'actions':
+        return {'phase': game['phase']}
+    player = game['active']
+    ready = list(dict.fromkeys(option[1] for _, option in build_options(game, player))) if not available['build'] else []
+    shared = [key for key in project_keys(game)
+              if build_partners(game, key, player)] if not available['build'] else []
+    return {'phase': 'actions', 'draw': not available['draw'], 'trade': not available['trade'],
+            'build': not available['build'], 'ready': [project_name(key) for key in ready],
+            'shared': [project_name(key) for key in shared]}
 
 
 def advance_turn_if_needed(game):
     if game['phase'] == 'actions' and not game['prompt']:
         available = controls(game)
         player = game['active']
-        no_moves = (game['actions'] > 0 and available['draw'] and available['trade']
-                    and not build_options(game, player)
-                    and not any(build_partners(game, key, player) for key in project_keys(game)))
+        can_build = not available['build'] and (build_options(game, player)
+                    or any(build_partners(game, key, player) for key in project_keys(game)))
+        no_moves = game['actions'] > 0 and available['draw'] and available['trade'] and not can_build
         if no_moves or not game['actions']:
             if no_moves:
                 game['metrics']['no_moves'] = game['metrics'].get('no_moves', 0) + 1
             next_player = (game['active'] + 1) % len(game['players'])
+            collect_tax(game)
             if next_player == game['first']:
                 pay_players(game)
             game.update(active=next_player, turn=game['turn'] + 1,
                         round=game['round'] + int(next_player == game['first']),
-                        phase='roll', actions=0, die=None, movement=[], switched=True)
+                        phase='roll', actions=0, die=None, movement=[], switched=True, used_actions=[])
             log(game, f'{name(game, next_player)} takes a turn.')
 
 
@@ -937,8 +1045,16 @@ def scores(game):
 def award_results(game):
     raw = scores(game)
     prizes = [*AWARDS, 'Most Coins at the End', 'Best Negotiator']
-    totals = [values + [person['coins'], person['counters']] for values, person in zip(raw, game['players'])]
+    totals = [[owner, builds + person.get('offers', 0), explorer, builder, person['coins'], person['counters']]
+              for (owner, builds, explorer, builder), person in zip(raw, game['players'])]
     best = [max(column) for column in zip(*totals)]
+    celebration = game.get('trophy_mode') == 'celebration'
+    exclusive = {}
+    if celebration:
+        for category, prize in enumerate(prizes):
+            candidates = [p for p, values in enumerate(totals) if p not in exclusive and values[category] > 0]
+            if candidates:
+                exclusive[max(candidates, key=lambda p: totals[p][category])] = prize
     results = []
     for p, values in enumerate(raw):
         projects = []
@@ -951,9 +1067,13 @@ def award_results(game):
                 projects.append(dict(name=project_name(key), stars=stars, percent=stars * 100 // PROJECT_SIZE,
                                      skills=skills))
         awards = [prize for i, prize in enumerate(prizes) if totals[p][i] == best[i] > 0]
+        if celebration:
+            awards = [exclusive[p]] if p in exclusive else []
         if len(raw) == 1:
             awards = ['Project champion'] if not game.get('ended_early') else []
-        results.append(dict(name=name(game, p), awards=awards, scores=totals[p], projects=projects))
+        ranks = [1 + sum(other[i] > score for other in totals) for i, score in enumerate(totals[p])]
+        results.append(dict(name=name(game, p), awards=awards, scores=totals[p], projects=projects, ranks=ranks,
+                            offers=game['players'][p].get('offers', 0), shared_builds=values[1]))
     return results
 
 
