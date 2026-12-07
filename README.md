@@ -18,11 +18,19 @@ Open [PostStori](http://127.0.0.1:5000/) in a browser. Press Ctrl+C in the termi
 
 Choose one to four players and four industries. Short Game takes one project per industry (four total). Full Game takes two per industry (eight total) and unlocks each second project when the first is complete. Roll, look at the die in the center, then press Continue to move. Use your moves to draw a random skill, build, or trade. When you finish your moves, the next player takes the bottom seat automatically.
 
-Open another player's Skills list and pick the card you want. Choose a skill to offer, then let the other player accept or decline. An ordinary trade or gift offer uses one move when sent. Swap Skills spaces allow a free offer. Use End Game to leave early and clear the save after confirming.
+Open another player's Skills list and pick the card you want. Offer one of your own cards or offer coins. An ordinary trade, gift, or purchase offer uses one move when sent. On a Swap Skills space, choose one card to give and one to take. The swap is free and does not require approval.
 
-Every project takes any two skills from its field, one Money Skill, and one Management Skill. One player can supply all four, or two players can combine their cards with the partner's approval. An approved build finishes the project in one move and gives each contributor one ownership star per card. The four cards stay on the finished project.
+When someone offers to buy a skill, the seller can accept, decline, counter with a different price, or propose building a project using that skill. The buyer gets a final yes or no. An accepted build counter uses the original offer's move, puts the cards straight into the project, and leaves both coin balances unchanged.
 
-The app saves one active game on this computer. Refreshing or restarting the app resumes the current turn and any choice in progress. The active save is deleted at completion. The results stay available until you start a new game or stop Flask.
+Every project takes two different skills from its field, one Money Skill, and one Management Skill. One player can supply all four, or two players can combine their cards with the partner's approval. An approved build finishes the project in one move and gives each contributor one ownership star per card. The four cards stay on the finished project.
+
+On a Build Together offer, the partner can counter with a different ownership split if the two hands can supply the required cards in that split. The active player has a final yes or no. Accepted build counteroffers count toward Best Negotiator.
+
+After each full round, every player earns one coin for playing and one more for each star they own on a finished project. Players can offer coins for a star in a project they already share. Buying the star transfers future income and leaves the skill and its contribution credit with the project.
+
+When an industry finishes its last project, its unused specialized skills leave every hand and the draw supply. This happens after the first project in Short Game and after the second in Full Game. General skills stay available for other industries.
+
+The app saves one active game on this computer. Refreshing or restarting the app resumes the current turn and any choice in progress. Choose End Game and confirm to see results early. The active save is deleted at completion or confirmed early ending. Results include coin balances and prizes, and stay available until you start a new game or stop Flask.
 
 ## Playtest controls
 

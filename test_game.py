@@ -33,10 +33,10 @@ def give(g, p, pile, exact=None):
     return card
 
 
-def choose(g, action, predicate=lambda option: True):
+def choose(g, action, predicate=lambda option: True, *, price=None):
     index = next(i for i, (_, option) in enumerate(g['prompt']['options'])
                  if option[0] == action and predicate(option))
-    r.command(g, 'choose', index)
+    r.command(g, 'choose', index, price=price)
 
 
 def build(g, key, count):
@@ -51,6 +51,158 @@ def shared(g, field='Bakery', done=False):
 
 
 class RulesTests(unittest.TestCase):
+    def test_last_project_retires_only_that_industry_from_all_hands_and_supply(self):
+        for mode, count in [('short', 1), ('full', 2)]:
+            g = game()
+            g['game_length'] = mode
+            clear_hands(g)
+            spare = give(g, 1, 'School', 'Writing')
+            unrelated = give(g, 1, 'Bakery', 'Making Batter')
+            for number in range(1, count + 1):
+                for exact in ('Math', 'Teaching'):
+                    give(g, 0, 'School', exact)
+                for exact in r.GENERAL_TYPES:
+                    give(g, 0, r.GENERAL, exact)
+                g.update(phase='actions', actions=2)
+                build(g, f'School|{number}', 4)
+                if number < count:
+                    self.assertIn(spare, r.hand(g, 1))
+                    self.assertTrue(g['piles']['School'])
+            self.assertIn(unrelated, r.hand(g, 1))
+            self.assertIn(spare, g['retired'])
+            self.assertFalse(g['piles']['School'])
+            self.assertEqual(len(g['retired']), 8 - 2 * count)
+            self.assertTrue(g['piles'][r.GENERAL])
+            r.validate(g)
+
+    def test_migrate_existing_short_game_with_retired_card_in_hand(self):
+        from app import upgrade_retired_skills
+
+        g = game()
+        shared(g, 'School', done=True)
+        old_retired = g.pop('retired')
+        spare = old_retired.pop()
+        g['piles']['School'].extend(old_retired)
+        r.hand(g, 1).append(spare)
+        g['version'] = 6
+        upgrade_retired_skills(g)
+        self.assertIn(spare, g['retired'])
+        self.assertNotIn(spare, r.hand(g, 1))
+        self.assertFalse(g['piles']['School'])
+        self.assertTrue(all(g['projects']['School|1']))
+        r.validate(g)
+
+    def test_existing_build_offer_can_counter_to_even_split(self):
+        from app import upgrade_build_counteroffers
+
+        g = game()
+        clear_hands(g)
+        give(g, 0, 'School', 'Reading')
+        for exact in r.GENERAL_TYPES:
+            give(g, 0, r.GENERAL, exact)
+        give(g, 1, 'School', 'Math')
+        give(g, 1, 'School', 'Teaching')
+        give(g, 1, r.GENERAL, 'Money Skill')
+        g.update(phase='actions', actions=2, version=5)
+        original = [r.hand(g, p).copy() for p in (0, 1)]
+        initial = next(placements for placements in r.build_sets(g, 'School|1', 0, 1)
+                       if sum(card in original[1] for _, card in placements) == 1)
+        r.prompt(g, 'Old build offer', [['Accept', ['build_do', 'School|1', initial, 1]],
+                                        ['Decline', ['build_decline', 'School|1', 1]]])
+        upgrade_build_counteroffers(g)
+        for response in ('build_counter_decline', 'build_counter_do'):
+            choose(g, 'build_counter')
+            choose(g, 'send_build_counter',
+                   lambda option: sum(card in original[1] for _, card in option[2]) == 2)
+            self.assertEqual([r.hand(g, p) for p in (0, 1)], original)
+            self.assertFalse(g['projects'])
+            self.assertNotIn('build_counter', [option[0] for _, option in g['prompt']['options']])
+            choose(g, response)
+            if response == 'build_counter_decline':
+                self.assertEqual(g['actions'], 2)
+                self.assertEqual([r.hand(g, p) for p in (0, 1)], original)
+                r.show_build_offer(g, 'School|1', initial, 1)
+        self.assertEqual(Counter(slot['owner'] for slot in g['projects']['School|1']), {0: 2, 1: 2})
+        self.assertEqual(g['actions'], 1)
+        self.assertEqual(g['players'][1]['counters'], 1)
+        r.validate(g)
+
+    def test_purchase_can_counter_with_a_build_using_the_exact_requested_card(self):
+        g = game()
+        clear_hands(g)
+        give(g, 0, 'School', 'Reading')
+        give(g, 0, r.GENERAL, 'Money Skill')
+        give(g, 0, r.GENERAL, 'Management Skill')
+        math = give(g, 1, 'School', 'Math')
+        give(g, 1, 'School', 'Math')
+        g.update(phase='actions', actions=1)
+        g['players'][0]['coins'] = 5
+        r.command(g, 'request_skill', card=math)
+        choose(g, 'price_skill_or_star')
+        choose(g, 'send_purchase', price=5)
+        self.assertEqual(g['actions'], 0)
+        self.assertEqual(g['active'], 0)
+        choose(g, 'purchase_build')
+        choose(g, 'send_purchase_build')
+        g = json.loads(json.dumps(g))
+        choose(g, 'purchase_build_do')
+        slots = g['projects']['School|1']
+        self.assertIn(math, [slot['card'] for slot in slots])
+        self.assertEqual(Counter(slot['owner'] for slot in slots), {0: 3, 1: 1})
+        self.assertEqual([p['coins'] for p in g['players']], [5, 0])
+        self.assertEqual(g['players'][1]['counters'], 1)
+        self.assertEqual(g['active'], 1)
+        r.validate(g)
+
+    def test_skill_purchase_reprice_accept_or_decline(self):
+        for accept in (True, False):
+            g = game()
+            g.update(phase='actions', actions=2)
+            g['players'][0]['coins'] = 9
+            card = r.hand(g, 1)[0]
+            r.command(g, 'request_skill', card=card)
+            choose(g, 'price_skill_or_star')
+            choose(g, 'send_purchase', price=3)
+            choose(g, 'purchase_counter_price')
+            choose(g, 'send_counter_price', price=5)
+            choose(g, 'purchase_do' if accept else 'trade_decline')
+            self.assertEqual(card in r.hand(g, 0), accept)
+            self.assertEqual([p['coins'] for p in g['players']], [4, 5] if accept else [9, 0])
+            self.assertEqual(g['actions'], 1)
+            r.validate(g)
+
+    def test_star_purchase_changes_income_without_moving_card_or_credit(self):
+        g = game()
+        shared(g, 'Bakery', done=True)
+        g.update(phase='actions', actions=2, first=0)
+        g['players'][0]['coins'] = 5
+        slots = g['projects']['Bakery|1']
+        original = [(slot['card'], slot['contributor']) for slot in slots]
+        r.command(g, 'trade')
+        choose(g, 'price_skill_or_star', lambda option: option[3] == 'star')
+        choose(g, 'send_purchase', price=3)
+        choose(g, 'purchase_do')
+        self.assertEqual([(slot['card'], slot['contributor']) for slot in slots], original)
+        self.assertEqual(Counter(slot['owner'] for slot in slots), {0: 3, 1: 1})
+        g['actions'] = 0
+        r.advance_turn_if_needed(g)
+        self.assertEqual([p['coins'] for p in g['players']], [2, 3])
+        g.update(phase='actions', actions=0)
+        r.advance_turn_if_needed(g)
+        self.assertEqual([p['coins'] for p in g['players']], [6, 5])
+        r.validate(g)
+
+    def test_matching_industry_cards_must_have_different_skill_names(self):
+        g = game(1)
+        clear_hands(g)
+        for _ in range(2):
+            give(g, 0, 'School', 'Math')
+        for exact in r.GENERAL_TYPES:
+            give(g, 0, r.GENERAL, exact)
+        self.assertFalse(r.build_options(g, 0))
+        give(g, 0, 'School', 'Teaching')
+        self.assertTrue(r.build_options(g, 0))
+
     def test_legacy_save_keeps_contributors_and_rotates_if_turn_was_spent(self):
         g = game()
         clear_hands(g)
@@ -382,17 +534,16 @@ class RulesTests(unittest.TestCase):
         self.assertFalse(any(option[0] == 'gift_target' for _, option in r.trade_options(g, 0, True)))
         r.validate(g)
 
-    def test_swap_offer_is_free_even_if_declined(self):
+    def test_board_swap_is_free_and_has_no_refusal(self):
         g = game()
         g.update(phase='landing', actions=2, queue=[['actions']])
         original = [p['hand'].copy() for p in g['players']]
         r.resolve_square(g, 'Swap Skills')
         choose(g, 'request_skill')
         choose(g, 'consent')
-        choose(g, 'trade_decline')
         self.assertEqual(g['actions'], 2)
         self.assertEqual(g['phase'], 'actions')
-        self.assertEqual(original, [p['hand'] for p in g['players']])
+        self.assertEqual([r.hand(g, 0)[-1], r.hand(g, 1)[-1]], [original[1][0], original[0][0]])
         g = game(1)
         g.update(phase='actions', actions=2)
         before = r.hand(g, 0).copy()
@@ -406,8 +557,8 @@ class RulesTests(unittest.TestCase):
         for n in range(1, 5):
             g = game(n)
             self.assertEqual([r.scores(g)[p] for p in range(n)], [[0] * 4 for _ in range(n)])
-            self.assertEqual([row['award'] for row in r.award_results(g)],
-                             list(r.AWARDS[:n]) if n > 1 else ['Project champion'])
+            self.assertEqual([row['awards'] for row in r.award_results(g)],
+                             [[] for _ in range(n)] if n > 1 else [['Project champion']])
         g = game()
         for field in FIELDS[:3]:
             shared(g, field, done=True)
@@ -426,13 +577,59 @@ class RulesTests(unittest.TestCase):
                 if g['phase'] == 'dice':
                     r.command(g, 'dice_continue')
                 elif g['prompt']:
-                    r.command(g, 'choose', chooser.randrange(len(g['prompt']['options'])))
+                    r.command(g, 'choose', chooser.randrange(len(g['prompt']['options'])), price=1)
                 else:
                     r.command(g, chooser.choice([key for key, why in r.controls(g).items() if not why]))
                 r.validate(g)
 
 
 class BrowserRouteTests(unittest.TestCase):
+    def test_purchase_form_survives_an_unaffordable_price_then_accepts(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'game.json'
+            g = game()
+            g.update(token='test', phase='actions', actions=2)
+            g['players'][0]['coins'] = 5
+            card = r.hand(g, 1)[0]
+            path.write_text(json.dumps(g), encoding='utf-8')
+            client = create_app(path).test_client()
+
+            def post(action, choice=None, **fields):
+                state = json.loads(path.read_text(encoding='utf-8'))
+                data = dict(token='test', revision=state['revision'], action=action, **fields)
+                if choice:
+                    data['choice'] = next(i for i, (_, option) in enumerate(state['prompt']['options'])
+                                          if option[0] == choice)
+                return client.post('/play', data=data, follow_redirects=True)
+
+            post('request_skill', card=card)
+            html = post('choose', 'price_skill_or_star').get_data(as_text=True)
+            self.assertIn('name="price" type="number"', html)
+            self.assertEqual(post('choose', 'send_purchase', price=6).status_code, 400)
+            self.assertEqual(post('choose', 'send_purchase', price=5).status_code, 200)
+            self.assertEqual(post('choose', 'purchase_do').status_code, 200)
+            state = json.loads(path.read_text(encoding='utf-8'))
+            self.assertIn(card, r.hand(state, 0))
+            self.assertEqual([p['coins'] for p in state['players']], [0, 5])
+            self.assertEqual(state['actions'], 1)
+
+    def test_early_end_shows_prizes_and_then_allows_a_new_game(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / 'game.json'
+            g = game()
+            g['players'][0].update(coins=5, counters=2)
+            g['token'] = 'test'
+            path.write_text(json.dumps(g), encoding='utf-8')
+            client = create_app(path).test_client()
+            response = client.post('/play', data={'token': 'test', 'revision': 0, 'action': 'end_game'},
+                                   follow_redirects=True)
+            html = response.get_data(as_text=True)
+            self.assertIn('Game ended early', html)
+            self.assertIn('Most Coins at the End', html)
+            self.assertIn('Best Negotiator', html)
+            self.assertIn('New Game', html)
+            self.assertFalse(path.exists())
+
     def test_build_school_shows_eligible_cards_and_missing_requirements(self):
         with TemporaryDirectory() as temp:
             path = Path(temp) / 'game.json'

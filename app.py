@@ -22,7 +22,7 @@ def create_app(save_path=None, developer=False):
                                  awards=rules.AWARDS, board=enumerate, icons=rules.ICONS,
                                  skill=rules.skill, requirements=rules.requirements,
                                  project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
-                                 game_lengths=rules.GAME_LENGTHS)
+                                 game_lengths=rules.GAME_LENGTHS, field_complete=rules.field_complete)
 
     @app.after_request
     def no_cache(response):
@@ -39,6 +39,12 @@ def create_app(save_path=None, developer=False):
                 upgrade_complete_builds(state)
             if state['version'] == 3:
                 upgrade_game_modes(state)
+            if state['version'] == 4:
+                upgrade_coins(state)
+            if state['version'] == 5:
+                upgrade_build_counteroffers(state)
+            if state['version'] == 6:
+                upgrade_retired_skills(state)
                 save(state)
             return state
         return results
@@ -148,13 +154,16 @@ def create_app(save_path=None, developer=False):
                 results = None
                 return redirect(url_for('home'), code=303)
             try:
-                if action.startswith('dev_') and developer:
+                if action == 'end_game':
+                    rules.end_early(state)
+                elif action.startswith('dev_') and developer:
                     developer_command(state, action, request.form)
                 else:
                     state.update(movement=[], switched=False)
                     choice = request.form.get('choice')
+                    price = request.form.get('price')
                     rules.command(state, action, int(choice) if choice is not None else None,
-                                  card=request.form.get('card'))
+                                  card=request.form.get('card'), price=int(price) if price else None)
                 state['revision'] += 1
                 save(state)
             except (ValueError, rules.RuleError) as error:
@@ -268,6 +277,73 @@ def upgrade_game_modes(state):
         rules.show_build_list(state)
 
 
+def upgrade_coins(state):
+    state.update(version=5, revision=state['revision'] + 1)
+    for person in state['players']:
+        person.update(coins=0, counters=0)
+    if state['prompt']:
+        first_option = state['prompt']['options'][0][1]
+        if state['phase'] == 'landing' and first_option[0] in ('trade_do', 'consent', 'request_skill'):
+            state['prompt'] = None
+            rules.trade_prompt(state, free=True)
+            rules.advance(state)
+        elif state['phase'] == 'actions' and first_option[0] in (
+                'build_target', 'build_do', 'build_list', 'build_partner', 'build_offer'):
+            rules.show_build_list(state)
+
+
+def upgrade_build_counteroffers(state):
+    state.update(version=6, revision=state['revision'] + 1)
+    if state['prompt']:
+        options = [option for _, option in state['prompt']['options']]
+        if len(options) == 2 and options[0][0] == 'build_do' and options[1][0] == 'build_decline':
+            rules.show_build_offer(state, *options[0][1:])
+
+
+def upgrade_retired_skills(state):
+    state.update(version=7, retired=[], revision=state['revision'] + 1)
+    for field in state['fields']:
+        rules.retire_field_skills(state, field)
+    pending = state['prompt']
+    if not pending:
+        rules.advance_turn_if_needed(state)
+        return
+    option = pending['options'][0][1]
+    if option[0] == 'keep':
+        _, player, *revealed = option
+        usable = []
+        for card in revealed:
+            if rules.field_complete(state, state['cards'][card]['pile']):
+                rules.return_card(state, card)
+            else:
+                usable.append(card)
+        if len(usable) < len(revealed):
+            state['prompt'] = None
+            if usable:
+                rules.reveal(state, player, usable[0])
+            else:
+                remaining = sum(map(len, state['piles'].values()))
+                if remaining:
+                    rules.draw_prompt(state, player, min(2, remaining), 'Your previous draw included retired skills.')
+    elif references_retired_card(pending['options'], set(state['retired'])):
+        state['prompt'] = None
+        if option[0] == 'make_room_random':
+            _, player, count, _ = option
+            rules.draw_prompt(state, player, count, 'Some skills were retired from your hand.')
+        elif state['phase'] == 'landing' and option[0] in ('request_skill', 'consent', 'trade_do'):
+            rules.trade_prompt(state, free=True)
+        else:
+            rules.log(state, 'A pending choice was closed because it included a retired skill.')
+    rules.advance(state)
+    rules.advance_turn_if_needed(state)
+
+
+def references_retired_card(option, retired):
+    if isinstance(option, list):
+        return any(references_retired_card(part, retired) for part in option)
+    return isinstance(option, str) and option in retired
+
+
 def developer_command(state, action, form):
     rules.require(not state['prompt'] and state['phase'] != 'finished', 'Finish the current choice first.')
     p = state['active']
@@ -306,6 +382,7 @@ def developer_command(state, action, form):
             slots[i] = dict(card=card, owner=player, contributor=player)
         state['projects'][key] = slots
         rules.log(state, f'Developer scenario added {rules.project_name(key)}.')
+        rules.retire_field_skills(state, field)
         rules.finish_if_complete(state)
     elif action == 'dev_round':
         state['round'] += 1
