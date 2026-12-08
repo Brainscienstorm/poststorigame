@@ -33,10 +33,10 @@ def give(g, p, pile, exact=None):
     return card
 
 
-def choose(g, action, predicate=lambda option: True, *, price=None):
+def choose(g, action, predicate=lambda option: True, *, price=None, loan_terms=None):
     index = next(i for i, (_, option) in enumerate(g['prompt']['options'])
                  if option[0] == action and predicate(option))
-    r.command(g, 'choose', index, price=price)
+    r.command(g, 'choose', index, price=price, loan_terms=loan_terms)
 
 
 def build(g, key, count):
@@ -115,6 +115,7 @@ class RulesTests(unittest.TestCase):
     def test_tax_season_is_progressive_and_applies_before_payday(self):
         for enabled in (False, True):
             g = game(1)
+            clear_hands(g)
             g.update(tax_season=enabled, phase='actions', actions=2, first=0)
             g['players'][0]['coins'] = 60
             r.command(g, 'pass')
@@ -137,10 +138,10 @@ class RulesTests(unittest.TestCase):
         g['players'][1].update(coins=5, counters=1)
         g['trophy_mode'] = 'celebration'
         celebration = r.award_results(g)
-        self.assertEqual([p['awards'] for p in celebration], [['Most Coins at the End'], ['Best Negotiator']])
+        self.assertEqual([p['awards'] for p in celebration], [['Highest Net Worth'], ['Most Coins at the End']])
         g['trophy_mode'] = 'competitive'
         competitive = r.award_results(g)
-        self.assertEqual(competitive[0]['awards'], ['Most Coins at the End', 'Best Negotiator'])
+        self.assertEqual(competitive[0]['awards'], ['Highest Net Worth', 'Most Coins at the End', 'Best Negotiator'])
         self.assertEqual([p['scores'] for p in celebration], [p['scores'] for p in competitive])
 
     def test_last_project_retires_only_that_industry_from_all_hands_and_supply(self):
@@ -288,7 +289,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual([p['coins'] for p in g['players']], [2, 3])
         g.update(phase='actions', actions=0)
         r.advance_turn_if_needed(g)
-        self.assertEqual([p['coins'] for p in g['players']], [6, 5])
+        self.assertEqual([p['coins'] for p in g['players']], [7, 6])
         r.validate(g)
 
     def test_matching_industry_cards_must_have_different_skill_names(self):
@@ -935,7 +936,7 @@ class BrowserRouteTests(unittest.TestCase):
                              f"{g['projects']} {g['history'][-12:]}")
             html = client.get('/').get_data(as_text=True)
             self.assertIn(f'You built all {goal} projects!', html)
-            self.assertRegex(html, rf'Stars in finished projects\s*</dt>\s*<dd>{stars}</dd>')
+            self.assertIn(f'{stars // 4 * 36} in stars', html)
             self.assertIn('Project champion', html)
             self.assertIn('Start Game', create_app(path).test_client().get('/').get_data(as_text=True))
 

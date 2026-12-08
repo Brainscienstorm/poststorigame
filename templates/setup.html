@@ -72,7 +72,7 @@
         <p id="long-game-note">{{ tr('More projects give you more chances to build together, buy shares, and sell shares. The game also takes longer.') }}</p>
       </div>
     </fieldset>
-    <fieldset class="game-length">
+    <fieldset class="game-length trophy-mode-picker">
       <legend>{{ tr('Trophy Mode') }}</legend>
       <label><input type="radio" name="trophy_mode" value="celebration" {% if form.get('trophy_mode','celebration') != 'competitive' %}checked{% endif %}> <strong>{{ tr('Celebration') }}</strong><span>{{ tr('At most one trophy per player') }}</span></label>
       <label><input type="radio" name="trophy_mode" value="competitive" {% if form.get('trophy_mode') == 'competitive' %}checked{% endif %}> <strong>{{ tr('Competitive') }}</strong><span>{{ tr('All earned trophies and rankings') }}</span></label>
@@ -85,6 +85,7 @@
         </div>
       </details>
     </fieldset>
+    <p class="costs-trophy-mode">{{ tr('Trophy Mode') }} · <strong>{{ tr('Competitive') }}</strong></p>
     <fieldset>
       <label><input type="checkbox" name="tax_season" {% if form.get('tax_season') == 'on' %}checked{% endif %}> {{ tr('Tax Season') }}</label>
       <details class="setup-info">
@@ -92,6 +93,17 @@
         <div class="setup-info-text">
           <p>{{ tr('When on, players with enough coins pay tax at the end of their turn. The first 10 coins are tax-free, and higher amounts have higher rates.') }}</p>
           <p>{{ tr('Example: If you have 60 coins, you pay 6 and keep 54. When off, there is no tax.') }}</p>
+        </div>
+      </details>
+    </fieldset>
+    <fieldset>
+      <label><input type="checkbox" name="real_world_costs" {% if form.get('real_world_costs') == 'on' %}checked{% endif %}> {{ tr('Real-World Costs') }}</label>
+      <details class="setup-info">
+        <summary aria-label="{{ tr('About Real-World Costs') }}">i</summary>
+        <div class="setup-info-text">
+          <p>{{ tr('Build on your own for 10 coins or split 8 coins with a partner. If you are short, borrow from the bank or make a deal with another player.') }}</p>
+          <p>{{ tr('Loans are repaid automatically. If you miss a payment, you can ask for up to three extensions. A lender can take a star if you cannot repay. Without a star, you leave the table and still qualify for trophies.') }}</p>
+          <p>{{ tr('This option uses Competitive results and adds two Life Event spaces.') }}</p>
         </div>
       </details>
     </fieldset>

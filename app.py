@@ -9,6 +9,8 @@ from time import sleep
 from flask import Flask, abort, redirect, render_template, request, url_for
 
 import game as rules
+from economy import statement
+import star_finances
 from computer import PRESETS, apply_computer_move, computer_move
 from localization import LANGUAGES, localized_message, translator
 
@@ -25,7 +27,7 @@ def create_app(save_path=None, developer=False):
                                  skill=rules.skill, requirements=rules.requirements,
                                  project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
                                  projects_per_industry=rules.projects_per_industry, field_complete=rules.field_complete,
-                                 computer_presets=PRESETS)
+                                 computer_presets=PRESETS, player_name=rules.name, format_coins=star_finances.format_coins)
 
     @app.after_request
     def no_cache(response):
@@ -51,6 +53,8 @@ def create_app(save_path=None, developer=False):
             if state['version'] == 7:
                 upgrade_playtest_rules(state)
                 save(state)
+            if state.get('real_world_costs'):
+                state['trophy_mode'] = 'competitive'
             return state
         return results
 
@@ -85,10 +89,13 @@ def create_app(save_path=None, developer=False):
             return render_template('results.html', g=state, results=rules.award_results(state),
                                    metrics=rules.playtest_metrics(state) if developer else None, **locale)
         positions = {i: [] for i in range(36)}
-        for p, person in enumerate(state['players']):
+        active_players = rules.order(state, rules.active_players(state))
+        for p in active_players:
+            person = state['players'][p]
             positions[person['position']].append((p, person))
         cells = []
-        for i, label in enumerate(rules.BOARD):
+        for i in range(len(rules.BOARD)):
+            label = rules.board_square(state, i)
             if i < 10:
                 row, col = 1, i + 1
             elif i < 19:
@@ -99,19 +106,21 @@ def create_app(save_path=None, developer=False):
                 row, col = 37 - i, 1
             cells.append(dict(i=i, label=label, row=row, col=col, players=positions[i]))
         summaries = {}
+        project_statements = {}
         available_projects = set(rules.project_keys(state))
         for field in state['fields']:
             summaries[field] = []
-            shown_numbers = range(1, max(2, rules.projects_per_industry(state)) + 1)
+            shown_numbers = range(1, rules.projects_per_industry(state) + 1)
             for number in shown_numbers:
                 key = f'{field}|{number}'
                 slots = state['projects'].get(key)
-                if slots is None and number > 1 and key not in available_projects:
-                    continue
+                locked = slots is None and key not in available_projects
                 slots = slots or [None] * rules.PROJECT_SIZE
+                if all(slots):
+                    project_statements[key] = star_finances.project_view(state, slots)
                 totals = {p: sum(slot is not None and slot['owner'] == p for slot in slots)
-                          for p in range(len(state['players']))}
-                summaries[field].append(dict(number=number, slots=slots, totals=totals,
+                          for p in [*range(len(state['players'])), -1]}
+                summaries[field].append(dict(number=number, slots=slots, totals=totals, locked=locked,
                                               missing=state['missing'].get(f'{field}|{number}', []),
                                               filled=sum(slot is not None for slot in slots)))
         available = rules.controls(state)
@@ -119,9 +128,14 @@ def create_app(save_path=None, developer=False):
         for category in ('ready', 'shared'):
             if category in learning:
                 learning[category] = ', '.join(locale['msg'](project) for project in learning[category])
+        pending = state['prompt']
+        card_reveal = pending and ('card' in pending or state.get('event') and 'changes' in pending)
         return render_template('board.html', g=state, error=error, cells=cells,
-                                summaries=summaries, controls=available,
+                                summaries=summaries, project_statements=project_statements, controls=available,
                                learning=learning, cpu_move=computer_move(state) if not error else None,
+                               seats=active_players[1:],
+                               finances={p: statement(state, p) for p in active_players},
+                               cpu_pause=bool(card_reveal),
                                cpu_delay=2100 + 260 * len(state['movement']) if state.get('movement') else 1500,
                                completed=sum(all(slots) for slots in state['projects'].values()),
                                developer=developer, event_types=dict.fromkeys(rules.EVENTS),
@@ -166,6 +180,7 @@ def create_app(save_path=None, developer=False):
                 mode = form.get('game_length', 'short')
                 state = rules.new_game(players, form.getlist('field'), seed, mode,
                                        tax_season=form.get('tax_season') == 'on',
+                                       real_world_costs=form.get('real_world_costs') == 'on',
                                        trophy_mode=form.get('trophy_mode', 'celebration'),
                                        long_projects=form.get('long_projects', 2, type=int) if mode == 'full' else 2)
                 state['token'] = token_hex(24)
@@ -215,8 +230,11 @@ def create_app(save_path=None, developer=False):
                         state.pop('computer_result', None)
                         choice = request.form.get('choice')
                         price = request.form.get('price')
+                        terms = [request.form.get(field, type=int)
+                                 for field in ('loan_amount', 'loan_fee', 'loan_rounds')]
                         rules.command(state, action, int(choice) if choice is not None else None,
-                                      card=request.form.get('card'), price=int(price) if price else None)
+                                      card=request.form.get('card'), price=int(price) if price else None,
+                                      loan_terms=terms if all(value is not None for value in terms) else None)
                 state['revision'] += 1
                 save(state)
             except (ValueError, rules.RuleError) as error:

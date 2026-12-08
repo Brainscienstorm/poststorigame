@@ -7,9 +7,12 @@
   <div class="result-grid">
   {% for result in results %}
     <article><p class="confetti">{{ characters[g.players[loop.index0].character] }}</p><h2>{{ result.name }}</h2>
+    {% if g.players[loop.index0].left %}<p>{{ tr('Left the table') }}</p>{% endif %}
     {% for award in result.awards %}<h3>{{ tr(award) }}</h3>{% endfor %}
     <dl>{% for score in result.scores %}
-      <div><dt>{{ tr(['Stars in finished projects','Team Player points','Distinct skills + fields','Builder points','Coins at the end','Counteroffers sent'][loop.index0]) }}
+      <div><dt>{{ tr(['Net worth','Team Player points','Distinct skills + fields','Builder points','Net coins at the end' if g.real_world_costs else 'Coins at the end','Counteroffers sent','Projects financed and repaid'][loop.index0]) }}
+      {% if loop.first %}<small>{{ tr('{cash} cash + {stars} in stars + {receivable} owed to you − {owed} you owe', cash=result.finances.cash, stars=result.finances.stars, receivable=result.finances.receivable, owed=result.finances.owed) }}</small>
+      <small>{{ tr('Star value is estimated at {count} rounds of star income.', count=result.value_rounds) }}</small>{% endif %}
       {% if loop.index0 == 1 %}<small>{{ tr('{offers} initial offers + {builds} shared builds', offers=result.offers, builds=result.shared_builds) }}</small>{% endif %}</dt>
       <dd>{{ score }}{% if g.trophy_mode == 'competitive' and g.players|length > 1 %} · {{ tr('Rank {rank}', rank=result.ranks[loop.index0]) }}{% endif %}</dd></div>
     {% endfor %}</dl>
@@ -21,6 +24,7 @@
     {% endfor %}</ul>{% endif %}</article>
   {% endfor %}
   </div>
+  {% for player, payment in g.payment_notices|default([]) %}<p>{{ msg(payment) }}</p>{% endfor %}
   <details><summary>{{ tr("Game History") }}</summary><ol>{% for entry in g.history %}<li>{{ msg(entry.text) }}</li>{% endfor %}</ol></details>
   {% if metrics %}<details><summary>{{ tr("Developer playtest metrics") }}</summary><dl>{% for label,value in metrics.items() %}<div><dt>{{ msg(label) }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
   <form method="post" action="{{ url_for('play') }}"><input type="hidden" name="token" value="{{ g.token }}"><input type="hidden" name="revision" value="{{ g.revision }}"><button class="primary" name="action" value="reset">{{ tr("New Game") }}</button></form>

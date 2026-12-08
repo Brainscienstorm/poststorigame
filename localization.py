@@ -8,6 +8,91 @@ LANGUAGES = ('en', 'fr')
 # These names are presentation only. Game fields and cards retain their original IDs.
 FRENCH = dict(line.split('|', 1) for line in """
 The Project Game|Le jeu des projets
+Real-World Costs|Coûts réels
+Finances|Finances
+Owner|Propriétaire
+Total cost|Coût total
+Total gains|Gains totaux
+Net return so far|Gain net à ce jour
+Transaction history|Historique des opérations
+Previous owners|Propriétaires précédents
+Opening ownership|Début du suivi
+Construction|Construction
+Star purchase|Achat d’une étoile
+Life Event transfer|Transfert après un événement de vie
+Loan settlement|Règlement d’un prêt
+Bank auction|Enchères de la banque
+Building cost|Coût de construction
+Purchase cost|Prix d’achat
+Share of loan fee|Part du coût du prêt
+Repairs|Réparations
+Star income|Revenus de l’étoile
+Sale proceeds|Produit de la vente
+View this star|Voir cette étoile
+View project statement|Voir le bilan du projet
+This statement starts when tracking became available.|Ce bilan commence à la mise en place du suivi.
+That star is no longer available.|Cette étoile n’est plus disponible.
+Round {number}|Tour de table {number}
++{amount} coins per round|+{amount} pièce(s) par tour de table
+{name}’s current finances|Finances de {name}
+Coins on hand|Pièces en main
+Owed to the bank|Dettes envers la banque
+Owed to players|Dettes envers les joueurs
+Lent to players|Prêts accordés aux joueurs
+{amount} coins remaining|{amount} pièce(s) restantes
+Amount {amount} + loan price {fee} = {total} coins|Montant {amount} + coût du prêt {fee} = {total} pièce(s)
+Original amount · {amount} coins|Montant initial · {amount} pièce(s)
+{rounds} repayment rounds left|{rounds} tour(s) de remboursement restant(s)
+{rounds} repayment rounds|{rounds} tour(s) de remboursement
+{count} payment of {amount} coins|{count} paiement de {amount} pièce(s)
+{count} payments of {amount} coins|{count} paiements de {amount} pièce(s)
+Repayment rounds|Tours de remboursement
+Money borrowed|Montant emprunté
+Loan price|Coût du prêt
+Send counteroffer|Envoyer la contre-offre
+Enter all three loan terms.|Renseigne les trois conditions du prêt.
+Enter an available whole-coin amount, a price of at least 1, and a round for each payment.|Saisis un montant entier disponible, un coût d’au moins 1 pièce et un nombre de tours qui permet de payer au moins 1 pièce par tour.
+Settle missed payment|Régler le paiement manqué
+Left the table|A quitté la table
+Best Risk Taker|Meilleure prise de risque
+Projects financed and repaid|Projets financés et remboursés
+a player loan|un prêt entre joueurs
+Loans are repaid automatically. If you miss a payment, you can ask for up to three extensions. A lender can take a star if you cannot repay. Without a star, you leave the table and still qualify for trophies.|Les remboursements sont automatiques. En cas de paiement manqué, tu peux demander jusqu’à trois délais. Si tu ne rembourses pas, le prêteur peut prendre une étoile. Sans étoile, tu quittes la table et tu peux toujours gagner des trophées.
+This option uses Competitive results and adds two Life Event spaces.|Cette option utilise les résultats compétitifs et ajoute deux cases Événement de vie.
+A solo build costs 10 coins. A shared build costs 2 coins per star. If you cannot repay a loan, you may lose a project star or leave the table.|Construire seul coûte 10 pièces. À plusieurs, chaque étoile coûte 2 pièces. Si tu ne rembourses pas un prêt, tu risques de perdre une étoile ou de quitter la table.
+About Real-World Costs|À propos des coûts réels
+Build on your own for 10 coins or split 8 coins with a partner. If you are short, borrow from the bank or make a deal with another player.|Construis seul pour 10 pièces ou partage 8 pièces avec un partenaire. S’il te manque des pièces, emprunte à la banque ou négocie avec un autre joueur.
+Loans come out of your coins each round. If you cannot pay, you may lose the star you pledged. The bank auctions stars it takes. There are two extra Life Event spaces.|Tu rembourses automatiquement chaque tour de table. Si tu ne peux pas payer, tu risques de perdre l’étoile donnée en garantie. La banque revend ses étoiles aux enchères. Il y a deux cases Événement de vie de plus.
+Bank|Banque
+Bank loan|Prêt bancaire
+Review loan|Vérifier le prêt
+Accept loan|Accepter le prêt
+Send loan request|Envoyer la demande de prêt
+Pay with coins|Payer avec mes pièces
+Cancel build|Annuler la construction
+Payment notice|Avis de paiement
+Give up the pledged star|Céder l’étoile donnée en garantie
+Ask for an extension|Demander un délai
+Bank extension|Délai accordé par la banque
+1 more round, 1 extra coin|1 tour de table de plus, 1 pièce supplémentaire
+Ask for 1 extra coin|Demander 1 pièce supplémentaire
+Ask for 2 extra coins|Demander 2 pièces supplémentaires
+Decline and take the star|Refuser et prendre l’étoile
+Place bid|Enchérir
+No bids yet|Aucune enchère
+Net coins at the end|Pièces après prise en compte des prêts
+Construction costs apply.|Les coûts de construction s’appliquent.
+A pledged star cannot be sold.|Une étoile donnée en garantie ne peut pas être vendue.
+Bid more than the current bid and only what you can pay.|Enchéris au-dessus de l’offre actuelle et dans la limite de tes pièces.
+You do not have enough coins.|Tu n’as pas assez de pièces.
+{borrower} owes {lender} {amount} coins|{borrower} doit {amount} pièce(s) à {lender}
+{amount} coins per round|{amount} pièce(s) par tour de table
+Next payment in round {round}|Prochain paiement au tour de table {round}
+Skip the next payday before repayments start.|Aucun remboursement au prochain jour de paie. Les remboursements commencent au jour de paie suivant.
+A solo build costs 10 coins. A shared build costs 2 coins per star. If you are short, you can borrow. A loan puts one of your new stars at risk.|Construire seul coûte 10 pièces. À plusieurs, chaque étoile coûte 2 pièces. Tu peux emprunter s’il te manque des pièces. Un prêt met une de tes nouvelles étoiles en jeu.
+One more round|Un tour de table de plus
+Each round, earn one coin for playing and one per star you own. Each Money or Management Skill earns one extra coin, in your hand or in a project.|Chaque tour de table, gagne une pièce pour avoir joué et une par étoile. Chaque carte Financement ou Organisation rapporte une pièce de plus, en main ou dans un projet.
+{name} earned {amount} coins · 1 for playing + {stars} for stars + {general} for general skills|{name} reçoit {amount} pièce(s) · 1 pour le tour + {stars} pour les étoiles + {general} pour les compétences générales
 How to Play|Comment jouer
 How to Play PDF opens in a new tab|Le guide Comment jouer en PDF s’ouvre dans un nouvel onglet
 Every skill can build a story!|Avec tes talents, tout devient possible !
@@ -145,6 +230,14 @@ Life Event Card|Carte Événement
 ⚡ Life Event Card|⚡ Carte Événement
 Neutral|Case neutre
 Project|Projet
+Ownership|Parts
+{name}’s ownership|Parts de {name}
+No project stars yet.|Aucune étoile dans un projet pour le moment.
+Open project|Projet à construire
+Locked project|Projet verrouillé
+Build the previous project in this industry to unlock this one.|Construis le projet précédent dans ce domaine pour débloquer celui-ci.
+{count} star|{count} étoile
+{count} stars|{count} étoiles
 Complete · unused skills out of play|Terminé · cartes inutilisées retirées
 {count} of {total} skills added|{count} carte(s) sur {total} ajoutée(s)
 {field} skills include {skills}.|Compétences du domaine « {field} » : {skills}.
@@ -176,7 +269,10 @@ Team Player points|Points d’esprit d’équipe
 {offers} initial offers + {builds} shared builds|{offers} offres initiales + {builds} projets partagés
 Projects and skills|Projets et compétences
 Contributed {skills}|Cartes apportées : {skills}
-Biggest Owner|Plus de parts
+Highest Net Worth|Patrimoine net le plus élevé
+Net worth|Patrimoine net
+{cash} cash + {stars} in stars + {receivable} owed to you − {owed} you owe|{cash} pièces + {stars} en étoiles + {receivable} à recevoir − {owed} à rembourser
+Star value is estimated at {count} rounds of star income.|La valeur des étoiles est estimée à {count} tours de revenus.
 Best Team Player|Meilleur esprit d’équipe
 Skill Explorer|Exploration des compétences
 Best Builder|Construction
@@ -290,6 +386,39 @@ def translate(language, message, **values):
 # Saved prompts and history contain rendered English text. Match whole messages
 # so player names can stay untouched while their card and project labels change.
 MESSAGE_PATTERNS = """
+{item} star in {other}|étoile {item} dans {other}
+Buy {item} from {name}|Acheter {item} à {name}
+{name} leaves the table.|{name} quitte la table.
+{name}, set the loan terms|{name}, fixe les conditions du prêt
+{name} would borrow from {other}.|{name} emprunterait à {other}.
+Extensions used: {count} of 3|Délais utilisés : {count} sur 3
+{name} is asking for one more round.|{name} demande un tour de table de plus.
+{name}, choose a project to take one star|{name}, choisis un projet dans lequel prendre une étoile
+{payer} paid {count} coins to {other} for {item}.|{payer} a payé {count} pièce(s) à {other} pour {item}.
+construction loan for {item}|le prêt de construction de {item}
+building {item}|la construction de {item}
+loan on {item}|le prêt pour {item}
+a star in {item}|une étoile dans {item}
+{name}, pay {count} coins to build|{name}, paie {count} pièce(s) pour construire
+You have {count} coins. A loan pledges your {item} star.|Tu as {count} pièce(s). Un prêt met ton étoile {item} en garantie.
+Ask {name} for a loan|Demander un prêt à {name}
+{count} coins per round for {total} rounds ({amount} total)|{count} pièce(s) par tour de table pendant {total} tours ({amount} au total)
+{name}, choose loan terms|{name}, choisis les conditions du prêt
+{name} would borrow {count} coins from {other}.|{name} emprunterait {count} pièce(s) à {other}.
+{count} coins borrowed|{count} pièce(s) empruntée(s)
+{name}, accept these loan terms?|{name}, acceptes-tu ces conditions ?
+{name}, you owe {count} coins|{name}, tu dois {count} pièce(s)
+Pledged star: {item}.|Étoile donnée en garantie : {item}.
+{count} coins left before the extension.|Il reste {count} pièce(s) à rembourser avant le délai.
+{name}, give one more round?|{name}, donner un tour de table de plus ?
+{name} is asking for more time on {item}.|{name} demande plus de temps pour {item}.
+{name}, accept the extension?|{name}, acceptes-tu ce délai ?
+{count} extra coins.|{count} pièce(s) supplémentaire(s).
+{name} got one more round to pay. {count} coins left on the loan.|{name} a un tour de table de plus. Il reste {count} pièce(s) à rembourser.
+{other} took {name}’s star in {item}. The loan is closed.|{other} a pris l’étoile de {name} dans {item}. Le prêt est clos.
+{name}, bid for a bank star|{name}, enchéris pour une étoile de la banque
+Highest bid: {count} coins|Meilleure enchère : {count} pièce(s)
+Payday: {name} earned {count} coins (1 for playing + {total} for stars + {amount} for general skills).|Jour de paie : {name} reçoit {count} pièce(s) (1 pour le tour + {total} pour les étoiles + {amount} pour les compétences générales).
 {name} goes first.|{name} commence.
 {name} takes a turn.|Au tour de {name}.
 {name} passed.|{name} a passé son tour.
@@ -448,6 +577,8 @@ def french_message(text):
         match = pattern.fullmatch(text)
         if match:
             values = match.groupdict()
+            if values.get('payer') == 'Bank':
+                values['payer'] = FRENCH['Bank']
             for key in ('item', 'other'):
                 if key in values:
                     values[key] = french_message(values[key])

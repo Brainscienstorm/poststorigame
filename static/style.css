@@ -61,6 +61,8 @@ button.cpu-selected:disabled{background:#fbd47c;color:#17283e;opacity:1;outline:
 .cpu-roll .trail:not(.trail-first){animation-duration:260ms;animation-delay:calc(900ms + var(--position) * 260ms)}
 .cpu-roll .trail-first{animation-duration:1160ms}
 .cpu-roll.rolling .turn-controls,.overlay.cpu-landing{animation-delay:calc(1150ms + var(--steps) * 260ms)}
+.computer-continue{display:flex;justify-content:center;margin:.3rem 0 0}
+.computer-continue button{padding:.28rem .85rem}
 .computer-updates{max-height:31vh;overflow:auto}
 .computer-updates p+p{margin-top:.23rem}
 .error{background:#fde8df;color:#7b2b16;padding:.8rem;border-radius:.65rem;margin-bottom:1rem}
@@ -100,14 +102,6 @@ button.cpu-selected:disabled{background:#fbd47c;color:#17283e;opacity:1;outline:
 .field-bakery{border-top-color:#d98a52}.field-school{border-top-color:#7765ab}.field-car-factory{border-top-color:#6377bf}.field-house{border-top-color:#ae6745}.field-clinic{border-top-color:#ae526b}.field-farm{border-top-color:#5c9058}.field-airplane{border-top-color:#427898}
 .project h2{font-size:clamp(.87rem,2vw,1.15rem);overflow-wrap:anywhere}
 summary{cursor:pointer;font-weight:750}
-.project-details summary{font-size:.85rem}
-.progress{display:flex;gap:.15rem;margin:.25rem 0}
-.progress span{display:grid;place-items:center;flex:1;background:#e7efed;border-radius:.23rem;font-size:.8rem;font-weight:750}
-.progress .complete{background:#216750;color:white}
-.slots{display:grid;gap:.25rem;padding-top:.3rem;font-size:.85rem}
-.step{border:1px solid var(--line);border-radius:.4rem;padding:.25rem;overflow-wrap:anywhere}
-.step div{padding-top:.2rem}
-.step small{display:block;font-size:.8rem;color:var(--muted)}
 .locked{background:#f1f3f3}
 .stars{color:#694614;font-weight:750}
 .player-panel{background:white;border:1px solid var(--line);border-radius:.75rem;padding:.6rem;min-width:0}
@@ -169,16 +163,44 @@ summary{cursor:pointer;font-weight:750}
 .square-icon{font-size:clamp(.7rem,1.6vw,1.18rem)}
 .square-name{font-size:clamp(.5rem,1.08vw,.75rem)}
 .marker{font-size:clamp(.52rem,1.4vw,.84rem);padding:0 .05rem}
-.board-center{display:flex;flex-direction:column;gap:.35rem;justify-content:space-between;position:relative;padding:clamp(.18rem,1vw,.65rem);min-height:0}
-.project-grid{gap:clamp(.2rem,.7vw,.55rem)}
-.project{padding:clamp(.17rem,.7vw,.55rem)}
-.project h2{line-height:1.1;margin-bottom:.13rem;font-size:clamp(.67rem,1.9vw,1.14rem)}
-.project-details summary{font-size:clamp(.61rem,1.65vw,.94rem)}
-.progress{margin:.06rem 0;gap:.1rem}
-.progress span{font-size:clamp(.62rem,1.45vw,.9rem);line-height:1.15}
-.slots,.history-sheet,.peek .hand{position:absolute;overflow:auto;z-index:4;background:#fff;border:1px solid #a6b9b3;border-radius:.6rem;padding:.55rem;box-shadow:0 .4rem 1.2rem #1a3c3933}
-.slots{inset:auto 0 .15rem;max-height:92%}
-.project-details .step{display:flex;justify-content:space-between;gap:.35rem}
+.board-center{display:grid;grid-template-rows:minmax(0,1fr) clamp(1.75rem,11svh,4.75rem);gap:.22rem;padding:clamp(.18rem,1vw,.65rem);min-height:0}
+.project-grid{grid-template-rows:repeat(2,minmax(0,1fr));gap:clamp(.2rem,.7vw,.55rem)}
+.project{display:grid;grid-template-rows:auto minmax(0,1fr);gap:.2rem;padding:clamp(.17rem,.7vw,.55rem);min-height:0}
+.project>h2{line-height:1.1;font-size:clamp(.67rem,1.9vw,1.14rem)}
+.project-buttons{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:.16rem;min-height:0}
+.project-button{display:flex;align-items:center;justify-content:center;gap:.22rem;padding:0 .12rem;min-width:0;min-height:0;line-height:1.05;font-size:clamp(.56rem,1.65vw,1rem);border-radius:.4rem}
+.project-button.built{color:#18493b;background:#ddf2e6;border-color:#6f9e86}
+.project-button.locked{color:#455a55;background:#edf1ee}
+.project-button span:first-child{font-weight:900}
+.ownership-trigger{margin:.1rem 0;padding:.12rem .2rem;font-size:clamp(.5rem,1.16vw,.8rem);line-height:1.12}
+.player-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.18rem}
+.active .player-links{position:absolute;right:.4rem;top:.25rem}
+.active .player-title{padding-right:9rem}
+.finance-heading{font-size:.89rem;margin-top:.6rem}
+.finance-loan{padding:.4rem .5rem;margin:.25rem 0;background:#edf6f0;border-radius:.45rem;font-size:.86rem}
+.payment-schedule{margin:.15rem 0 0;padding-left:1.1rem}
+.loan-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.35rem;margin-bottom:.3rem}
+.owned-project>details{width:100%}
+.project-share,.star-statement{margin:.3rem 0;padding:.4rem .48rem;border:1px solid var(--line);border-radius:.42rem;font-size:.83rem}
+.star-statement{background:#f5f9f6}
+.statement-totals,.statement-expenses{margin:.28rem 0}
+.statement-totals div,.statement-expenses div,.statement-entries li{display:flex;justify-content:space-between;gap:.5rem}
+.statement-totals div:last-child{font-weight:800;border-top:1px solid var(--line);margin-top:.14rem}
+.statement-totals dd,.statement-expenses dd{margin:0}
+.statement-note{color:var(--muted);font-size:.78rem}
+.statement-transactions{margin-top:.32rem}
+.statement-entries{list-style:none;margin:.2rem 0;padding:0}
+.costs-trophy-mode,.setup-form:has([name=real_world_costs]:checked) .trophy-mode-picker{display:none}
+.setup-form:has([name=real_world_costs]:checked) .costs-trophy-mode{display:block}
+.board-popover{inset:clamp(2rem,8svh,5rem) 0 auto;margin:0 auto;width:min(26rem,calc(100vw - 1rem));max-height:46svh;overflow:auto;padding:.65rem;text-align:left;color:var(--navy);background:#fffefb;border:1px solid #789d8f;border-radius:.65rem;box-shadow:0 .35rem 1.25rem #182e2670}
+.popover-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.3rem}
+.popover-heading h2{font-size:1rem;line-height:1.2}
+.popover-heading button{padding:.25rem .45rem;font-size:.78rem}
+.ownership-list{list-style:none;margin:.25rem 0;padding:0}
+.ownership-list li{display:flex;justify-content:space-between;align-items:baseline;gap:.45rem;padding:.25rem 0;border-bottom:1px solid var(--line)}
+.ownership-list:has(li)+.no-ownership{display:none}
+.project-skills{margin-top:.35rem}
+.history-sheet,.peek .hand{position:absolute;overflow:auto;z-index:4;background:#fff;border:1px solid #a6b9b3;border-radius:.6rem;padding:.55rem;box-shadow:0 .4rem 1.2rem #1a3c3933}
 .history{font-size:clamp(.67rem,2vw,.94rem)}
 .header-actions{display:flex;align-items:center;gap:clamp(.3rem,1vw,.7rem)}
 .end-game{font-size:clamp(.67rem,2vw,.94rem)}
@@ -234,21 +256,29 @@ summary{cursor:pointer;font-weight:750}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .game .developer{position:fixed;z-index:6;bottom:.4rem;left:.4rem;max-width:min(90vw,40rem);max-height:70svh;overflow:auto;font-size:.8rem}
 @media(max-width:38rem){
+  .project-button-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .table,.table:has(.east),.table:has(.west){--side:clamp(2rem,10vw,3.2rem)}
   .east .player-title,.west .player-title{flex-direction:column}
   .east .player-title span:not(.avatar),.west .player-title span:not(.avatar){display:none}
   .active .hand{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-height:31rem){
+  .board-center{grid-template-rows:minmax(0,1fr) 1.8rem;gap:.12rem}
+  .board-center .die-face{width:1.65rem}
+  .project-grid,.project,.project-buttons{gap:.1rem}
+  .project{padding:.1rem;border-top-width:2px}
+  .project>h2,.project-button{font-size:.65rem}
   .game-header .brand{height:1.6rem}.game-header{min-height:1.6rem}
-  .active .hand{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .table,.table:has(.north){grid-template-rows:auto minmax(12rem,1fr) auto}
+  .player-panel.active .hand{flex-wrap:nowrap;overflow-x:auto}
+  .active .skill-group{flex:none}
+  .active .skill-group-cards{flex-wrap:nowrap}
   .active .skill-card small,.active .skill-card>span,.square-name{display:none}
 }
 .game-length label{display:inline-grid;grid-template-columns:auto 1fr;align-items:center;gap:.15rem .4rem;margin:.25rem .65rem .25rem 0}
 .game-length label span{grid-column:2;color:var(--muted);font-size:.9rem}
 .project:not(.project-built){background:#f1f3f2;border-top-color:#a7b4af}
-.visible-owners,.result-projects{list-style:none;margin:.2rem 0;padding:0}
-.visible-owners{display:flex;flex-wrap:wrap;gap:.12rem .35rem;font-size:clamp(.52rem,1.35vw,.83rem);font-weight:750}
+.result-projects{list-style:none;margin:.2rem 0;padding:0}
 .game-progress{font-size:clamp(.58rem,1.6vw,.85rem);white-space:nowrap}
 .result-projects li{margin:.35rem 0}
 .result-projects small{display:block;color:var(--muted)}
@@ -260,7 +290,6 @@ summary{cursor:pointer;font-weight:750}
 .skill-group-cards .skill-card{flex:0 1 auto;min-width:3.7rem;max-width:6.5rem}
 .payday{position:absolute;z-index:5;top:3rem;left:50%;transform:translateX(-50%);min-width:max-content;padding:.3rem .65rem;border-radius:.5rem;background:#fff0bb;color:#392510}
 .payday p{margin:.25rem 0;font-size:.78rem}
-.industry-complete{font-size:clamp(.53rem,1.25vw,.8rem);color:#305849;font-weight:750}
 .language-picker{display:flex;justify-content:center;gap:.45rem;margin-bottom:.6rem}
 .language-picker a{display:inline-flex;align-items:center;min-height:2.5rem;padding:.35rem .75rem;border-radius:.55rem;border:1px solid #8aa299;color:inherit;text-decoration:none;font-weight:750;background:#fff}
 .language-picker a[aria-current=true]{background:#fff0bb;border-color:#947120}
@@ -297,7 +326,6 @@ summary{cursor:pointer;font-weight:750}
 .long-game-options label{margin:.1rem 0}
 .long-game-options select{display:block;width:min(100%,19rem)}
 .long-game-options p{margin-top:.35rem;font-size:.85rem;color:var(--muted)}
-.long-project-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .4rem}
 .guide-link{display:inline-flex;align-items:center;justify-content:center;color:#19483d;border:1px solid #91a9a0;background:#f6fcf9;border-radius:.45rem;padding:.2rem .42rem;font-weight:750;text-decoration:none;text-align:center}
 .guide-link:hover{background:#dbeee4}
 .welcome .guide-link{margin-top:.55rem}

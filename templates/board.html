@@ -3,11 +3,83 @@
 <input type="hidden" name="token" value="{{ g.token }}">
 <input type="hidden" name="revision" value="{{ g.revision }}">
 {% endmacro %}
+{% macro computer_continue() %}
+<form class="computer-continue" method="post" action="{{ url_for('play') }}">
+  {{ identity() }}
+  <button type="submit" class="primary" name="action" value="computer_step">{{ tr('Continue') }}</button>
+</form>
+{% endmacro %}
+{% macro payment_schedule(schedule) %}
+<ul class="payment-schedule">
+  {% for amount, count in schedule %}
+  <li>{{ tr('{count} payment of {amount} coins' if count == 1 else '{count} payments of {amount} coins', count=count, amount=amount) }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% macro statement_totals(record) %}
+<dl class="statement-totals">
+  <div><dt>{{ tr('Total cost') }}</dt><dd>{{ format_coins(-record.costs, language) }}</dd></div>
+  <div><dt>{{ tr('Total gains') }}</dt><dd>{{ format_coins(record.gains, language, true) }}</dd></div>
+  <div><dt>{{ tr('Net return so far') }}</dt><dd>{{ format_coins(record.net, language, true) }}</dd></div>
+</dl>
+{% if record.opening %}<p class="statement-note">{{ tr('This statement starts when tracking became available.') }}</p>{% endif %}
+{% endmacro %}
+{% macro ownership_period(record) %}
+<p class="statement-note">{{ tr(record.source) }} · {{ tr('Round {number}', number=record.round) }}</p>
+{% if record.expenses %}
+<dl class="statement-expenses">
+  {% for category, amount in record.expenses.items() %}
+  <div><dt>{{ tr(category) }}</dt><dd>{{ format_coins(amount, language) }}</dd></div>
+  {% endfor %}
+</dl>
+{% endif %}
+{{ statement_totals(record) }}
+{% if record.entries_view %}
+<details class="statement-transactions">
+  <summary>{{ tr('Transaction history') }}</summary>
+  <ol class="statement-entries">
+    {% for entry in record.entries_view %}
+    <li><span>{{ tr('Round {number}', number=entry.round) }} · {{ tr(entry.category) }}{% if entry.detail %} · {{ msg(entry.detail) }}{% endif %}</span>
+        <strong>{{ format_coins(entry.value, language, true) }}</strong></li>
+    {% endfor %}
+  </ol>
+</details>
+{% endif %}
+{% endmacro %}
+{% macro star_statement(star, label=none) %}
+<details class="star-statement">
+  <summary>{{ label or tr(skill(g, star.card)) }} · {{ tr('+{amount} coins per round', amount=star.rate) }}</summary>
+  <p>{{ tr('Owner') }} · {{ tr(player_name(g, star.owner)) }}</p>
+  {{ ownership_period(star.current) }}
+  {% if star.previous %}
+  <details class="statement-transactions">
+    <summary>{{ tr('Previous owners') }}</summary>
+    {% for previous in star.previous %}
+    <section class="star-statement">
+      <p><strong>{{ tr(player_name(g, previous.owner)) }}</strong></p>
+      {{ ownership_period(previous) }}
+    </section>
+    {% endfor %}
+  </details>
+  {% endif %}
+</details>
+{% endmacro %}
+{% macro project_statement(statement) %}
+{% for share in statement.shares %}
+<section class="project-share">
+  <p><strong>{{ tr(player_name(g, share.owner)) }}</strong>
+    · {{ tr('{count} star' if share.count == 1 else '{count} stars', count=share.count) }}
+    · {{ share.count * 100 // project_size }}%
+    · {{ tr('+{amount} coins per round', amount=share.rate) }}</p>
+  {{ statement_totals(share) }}
+</section>
+{% endfor %}
+{% endmacro %}
 {% macro player_panel(person, index, active=false, side='') %}
 <section class="player-panel {{ side }}{% if active %} active{% endif %}">
   <div class="player-title"><span class="avatar p{{ index }}">{{ characters[person.character] }}</span><div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ tr('{count} move left' if g.actions == 1 else '{count} moves left', count=g.actions) }}{% elif not person.computer %}{{ tr('Your turn') }}{% endif %}</span>{% else %}<span>{{ tr('{count} skills', count=person.hand|length) }}</span>{% endif %}</div></div>
-  {% if not active %}<details class="peek"><summary>{{ tr("Skills") }}</summary>{% endif %}
   <span class="coin-balance">🪙 {{ person.coins }}{% if person.computer %} · {{ tr('Computer') }} · {{ tr(['Easy', 'Medium', 'Hard'][person.computer - 1]) }}{% endif %}</span>
+  {% if not active %}<details class="peek"><summary>{{ tr("Skills") }}</summary>{% endif %}
   {% set can_request = not active and not controls.trade and (g.players[g.active].hand or g.players[g.active].coins and g.players[g.active].hand|length < 6) %}
   {% if can_request %}<form method="post" action="{{ url_for('play') }}" class="hand">{{ identity() }}<input type="hidden" name="action" value="request_skill">{% else %}<div class="hand">{% endif %}
     {% for pile in ['General Skills'] + g.fields %}
@@ -26,6 +98,54 @@
     {% if not person.hand %}<p>{{ tr("No free skills yet.") }}</p>{% endif %}
   {% if can_request %}</form>{% else %}</div>{% endif %}
   {% if not active %}</details>{% endif %}
+  <div class="player-links">
+    <button type="button" class="ownership-trigger" popovertarget="ownership-{{ index }}">{{ tr('Ownership') }}</button>
+    <button type="button" class="ownership-trigger" popovertarget="finances-{{ index }}">{{ tr('Finances') }}</button>
+  </div>
+  <section class="board-popover" popover id="ownership-{{ index }}" aria-labelledby="ownership-title-{{ index }}">
+    <div class="popover-heading">
+      <h2 id="ownership-title-{{ index }}">{{ tr('{name}’s ownership', name=person.name) }}</h2>
+      <button type="button" popovertarget="ownership-{{ index }}" popovertargetaction="hide">{{ tr('Close') }}</button>
+    </div>
+    <ul class="ownership-list">
+      {% for field, instances in summaries.items() %}
+        {% for project in instances if project.totals[index] %}
+        <li class="owned-project"><details>
+          <summary>{{ tr(field) }} · {{ tr('Project') }} {{ project.number }}
+            · <strong>{{ tr('{count} star' if project.totals[index] == 1 else '{count} stars', count=project.totals[index]) }}</strong></summary>
+          {% set property = project_statements.get(field ~ '|' ~ project.number) %}
+          {% if property %}
+            {{ project_statement(property) }}
+            {% for star in property.stars if star.owner == index %}{{ star_statement(star) }}{% endfor %}
+          {% endif %}
+        </details></li>
+        {% endfor %}
+      {% endfor %}
+    </ul>
+    <p class="no-ownership">{{ tr('No project stars yet.') }}</p>
+  </section>
+  <section class="board-popover" popover id="finances-{{ index }}" aria-labelledby="finances-title-{{ index }}">
+    <div class="popover-heading">
+      <h2 id="finances-title-{{ index }}">{{ tr('{name}’s current finances', name=person.name) }}</h2>
+      <button type="button" popovertarget="finances-{{ index }}" popovertargetaction="hide">{{ tr('Close') }}</button>
+    </div>
+    <p>{{ tr('Coins on hand') }} <strong>{{ person.coins }}</strong></p>
+    {% for heading, loans in finances[index].items() %}
+      <h3 class="finance-heading">{{ tr(heading) }}</h3>
+      {% for loan in loans %}
+      <div class="finance-loan">
+        <p><strong>{{ tr(loan.other) }} · {{ tr('{amount} coins remaining', amount=loan.remaining) }}</strong></p>
+        {% if loan.fee is not none %}
+        <p>{{ tr('Amount {amount} + loan price {fee} = {total} coins', amount=loan.principal, fee=loan.fee, total=loan.total) }}</p>
+        {% else %}
+        <p>{{ tr('Original amount · {amount} coins', amount=loan.principal) }}</p>
+        {% endif %}
+        <p>{{ tr('{rounds} repayment rounds left', rounds=loan.rounds) }} · {{ tr('Next payment in round {round}', round=loan.due) }}</p>
+        {{ payment_schedule(loan.schedule) }}
+      </div>
+      {% endfor %}
+    {% endfor %}
+  </section>
   {% if active %}
   <form class="learning-toggle" method="post" action="{{ url_for('play') }}">
     {{ identity() }}
@@ -56,7 +176,10 @@
         <p>{{ tr('Finish {count} project(s) in each chosen industry to win together.', count=projects_per_industry(g)) }}</p>
         <p>{{ tr('Roll and follow the rule on your space. Then use your moves to draw, build or trade. You can hold up to six cards.') }}</p>
         <p>{{ tr('A project needs two different skills from its industry, one Money Skill and one Management Skill. Build alone or with a partner. Each card you contribute earns one star.') }}</p>
-        <p>{{ tr('After everyone takes a turn, you earn one coin for playing and one per star you own. You can offer coins for a skill or a star in a project you share.') }}</p>
+        <p>{{ tr('Each round, earn one coin for playing and one per star you own. Each Money or Management Skill earns one extra coin, in your hand or in a project.') }}</p>
+        {% if g.real_world_costs %}
+        <p>{{ tr('A solo build costs 10 coins. A shared build costs 2 coins per star. If you cannot repay a loan, you may lose a project star or leave the table.') }}</p>
+        {% endif %}
       </div>
     </details>
   </section>
@@ -85,13 +208,12 @@
   {% if error and not g.prompt %}<p class="error" role="alert">{{ msg(error) }}</p>{% endif %}
   {% if g.payday %}
   <details class="payday"><summary>{{ tr("🪙 Payday") }}</summary>
-    {% for pay in g.payday %}<p>{{ tr('{name} earned {amount} coins · 1 for playing + {stars} for stars', name=pay.name, amount=pay.amount, stars=pay.stars) }}</p>{% endfor %}
+    {% for pay in g.payday %}<p>{{ tr('{name} earned {amount} coins · 1 for playing + {stars} for stars + {general} for general skills', name=pay.name, amount=pay.amount, stars=pay.stars, general=pay.general|default(0)) }}</p>{% endfor %}
   </details>
   {% endif %}
-  <div class="table {{ 'turn-switch' if g.switched and g.players|length > 1 }}" data-players="{{ g.players|length }}">
-    {% for offset in range(1,g.players|length) %}
-    {% set p = (g.active + offset) % (g.players|length) %}
-    {{ player_panel(g.players[p], p, false, ['east','north','west'][offset-1]) }}
+  <div class="table {{ 'turn-switch' if g.switched and seats }}" data-players="{{ seats|length + 1 }}">
+    {% for p in seats %}
+    {{ player_panel(g.players[p], p, false, ['east','north','west'][loop.index0]) }}
     {% endfor %}
     <section class="board" aria-label="{{ tr('PostStori board') }}">
     {% for cell in cells %}
@@ -109,33 +231,53 @@
     <div class="board-center">
       <div class="project-grid">
       {% for field, instances in summaries.items() %}
-      <article class="project field-{{ field|lower|replace(' ','-') }} {{ 'project-built' if instances[0].filled == project_size }}">
+      {% set industry_index = loop.index %}
+      <article class="project field-{{ field|lower|replace(' ','-') }} {{ 'project-built' if field_complete(g, field) }}">
         <h2><span>{{ fields[field][0] }}</span> {{ tr(field) }}</h2>
-        {% if field_complete(g, field) %}<p class="industry-complete">{{ tr("Complete · unused skills out of play") }}</p>{% endif %}
-        <div class="{{ 'long-project-list' if projects_per_industry(g) > 2 }}">
+        <div class="project-buttons">
         {% for project in instances %}
-          <div class="project-instance">
-          <details class="project-details">
-          <summary><span>{{ tr('Project') }} {{ project.number }}</span><span class="progress" aria-label="{{ tr('{count} of {total} skills added', count=project.filled, total=project_size) }}">{% for slot in project.slots %}<span class="{{ 'complete' if slot else '' }}">{{ '★' if slot else '○' }}</span>{% endfor %}</span></summary>
-          <div class="slots">
-          <p>{{ tr('{field} skills include {skills}.', field=tr(field), skills=msg(fields[field][1:]|join(', '))) }}</p>
-          {% for slot in project.slots %}
-            <div class="step"><strong>{{ msg(skill(g,slot.card) if slot else requirements(field)[loop.index0]) }}</strong>
-            {% if slot %}<small>{{ tr('Built by {name}', name=g.players[slot.contributor].name) }} · ★ {{ g.players[slot.owner].name }}</small>{% else %}<small>{{ tr('Missing skill' if loop.index0 in project.missing else 'Open slot') }}</small>{% endif %}</div>
-          {% endfor %}
-          {% for player,total in project.totals.items() if total %}
-          <p class="stars">{{ g.players[player].name }} · {{ tr('{count} of {total} ★', count=total, total=project_size) }}{% if project.filled == project_size %} · {{ total*100//project_size }}%{% endif %}</p>
-          {% endfor %}
-          </div>
-          </details>
-          {% if project.filled == project_size %}
-          <ul class="visible-owners" aria-label="{{ tr('Project {number} ownership', number=project.number) }}">
-          {% for player,total in project.totals.items() if total %}
-            <li>{{ g.players[player].name }} {{ total }}★ · {{ total*100//project_size }}%</li>
-          {% endfor %}
-          </ul>
-          {% endif %}
-          </div>
+          {% set property = project_statements.get(field ~ '|' ~ project.number) %}
+          {% set panel_id = 'project-' ~ industry_index ~ '-' ~ project.number %}
+          {% set built = project.filled == project_size %}
+          {% set status = 'Finished' if built else ('Locked project' if project.locked else 'Open project') %}
+          <button type="button" class="project-button {{ 'built' if built }} {{ 'locked' if project.locked }}" popovertarget="{{ panel_id }}">
+            <span aria-hidden="true">{{ '✓' if built else ('🔒' if project.locked else '○') }}</span>
+            <span><span class="project-button-label">{{ tr('Project') }}</span> {{ project.number }}</span>
+            <span class="sr-only">· {{ tr(field) }} · {{ tr(status) }}</span>
+          </button>
+          <section class="board-popover" popover id="{{ panel_id }}" aria-labelledby="{{ panel_id }}-title">
+            <div class="popover-heading">
+              <h2 id="{{ panel_id }}-title">{{ fields[field][0] }} {{ tr(field) }} · {{ tr('Project') }} {{ project.number }}</h2>
+              <button type="button" popovertarget="{{ panel_id }}" popovertargetaction="hide">{{ tr('Close') }}</button>
+            </div>
+            {% if project.locked %}
+            <p>{{ tr('Build the previous project in this industry to unlock this one.') }}</p>
+            {% else %}
+            <p>{{ tr(status) }} · {{ tr('{count} of {total} skills added', count=project.filled, total=project_size) }}</p>
+            {% endif %}
+            {% if property %}
+            {{ project_statement(property) }}
+            {% for star in property.stars %}{{ star_statement(star) }}{% endfor %}
+            {% else %}
+            <ul class="ownership-list">
+              {% for player,total in project.totals.items() if total %}
+              <li><span>{{ tr('Bank') if player == -1 else g.players[player].name }}</span>
+                  <strong>{{ tr('{count} star' if total == 1 else '{count} stars', count=total) }} · {{ total*100//project_size }}%</strong></li>
+              {% endfor %}
+            </ul>
+            <p class="no-ownership">{{ tr('No project stars yet.') }}</p>
+            {% endif %}
+            <details class="project-skills">
+              <summary>{{ tr('Skills') }}</summary>
+              <p>{{ tr('{field} skills include {skills}.', field=tr(field), skills=msg(fields[field][1:]|join(', '))) }}</p>
+              <ul class="ownership-list">
+                {% for slot in project.slots %}
+                <li><span>{{ msg(skill(g, slot.card) if slot else requirements(field)[loop.index0]) }}</span>
+                    <small>{{ (tr('Bank') if slot.owner == -1 else g.players[slot.owner].name) if slot else tr('Missing skill' if loop.index0 in project.missing else 'Open slot') }}</small></li>
+                {% endfor %}
+              </ul>
+            </details>
+          </section>
         {% endfor %}
         </div>
       </article>
@@ -205,21 +347,56 @@
     {% endif %}
     {% if g.prompt.card %}<p class="revealed-card">{{ msg(g.prompt.card) }}</p>{% endif %}
     {% if g.prompt.changes %}<ul class="event-changes">{% for change in g.prompt.changes %}<li>{{ msg(change) }}</li>{% endfor %}</ul>{% endif %}
+    {% if g.prompt.star_offer %}
+    {% set project_key, card = g.prompt.star_offer %}
+    {% set property = project_statements.get(project_key) %}
+    {% if property %}
+      {% for star in property.stars if star.card == card %}
+        {{ star_statement(star, tr('View this star')) }}
+      {% endfor %}
+      <details class="star-statement">
+        <summary>{{ tr('View project statement') }}</summary>
+        {{ project_statement(property) }}
+        {% for star in property.stars if star.card != card %}{{ star_statement(star) }}{% endfor %}
+      </details>
+    {% endif %}
+    {% endif %}
+    {% if g.prompt.loan_summary %}
+    {% set loan = g.prompt.loan_summary %}
+    <div class="finance-loan">
+      <p><strong>{{ tr('Amount {amount} + loan price {fee} = {total} coins', amount=loan.amount, fee=loan.fee, total=loan.total) }}</strong></p>
+      <p>{{ tr('{rounds} repayment rounds', rounds=loan.rounds) }}</p>
+      {{ payment_schedule(loan.schedule) }}
+    </div>
+    {% endif %}
+    {% if not (cpu_move and g.prompt.options|length == 1 and g.prompt.options[0][1][0] == 'skip') %}
     <form method="post" action="{{ url_for('play') }}" class="choices">
       {{ identity() }}<input type="hidden" name="action" value="choose">
-      {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="1" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} {% if cpu_move %}value="{{ cpu_move.price if cpu_move.price is not none else '' }}" disabled{% else %}required autofocus{% endif %}></label>{% endif %}
-      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if cpu_move %}disabled{% if cpu_move.index == loop.index0 %} class="cpu-selected"{% endif %}{% elif loop.first and not g.prompt.price %}autofocus{% endif %} {% if option[0] == 'skip' %}formnovalidate{% endif %}>{{ msg(label) }}</button>{% endfor %}
+      {% if g.prompt.loan_form %}
+      {% set terms = g.prompt.loan_form %}
+      {% set values = cpu_move.loan_terms if cpu_move else [terms.amount, terms.fee, terms.rounds] %}
+      <div class="loan-form">
+        <label>{{ tr('Money borrowed') }} <input name="loan_amount" type="number" min="1" max="{{ terms.maximum }}" value="{{ values[0] }}" step="1" {% if cpu_move %}disabled{% else %}required{% endif %}></label>
+        <label>{{ tr('Loan price') }} <input name="loan_fee" type="number" min="1" value="{{ values[1] }}" step="1" {% if cpu_move %}disabled{% else %}required{% endif %}></label>
+        <label>{{ tr('Repayment rounds') }} <input name="loan_rounds" type="number" min="1" value="{{ values[2] }}" step="1" {% if cpu_move %}disabled{% else %}required{% endif %}></label>
+      </div>
+      {% endif %}
+      {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="{{ g.prompt.price.minimum|default(1) }}" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} {% if cpu_move %}value="{{ cpu_move.price if cpu_move.price is not none else '' }}" disabled{% else %}required autofocus{% endif %}></label>{% endif %}
+      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if cpu_move %}disabled{% if cpu_move.index == loop.index0 %} class="cpu-selected"{% endif %}{% elif loop.first and not g.prompt.price and not g.prompt.loan_form %}autofocus{% endif %} {% if option[0] in ('skip', 'economy_pass_bid') or (g.prompt.loan_form and option[0] != 'economy_peer_review') %}formnovalidate{% endif %}>{{ msg(label) }}</button>{% endfor %}
     </form>
+    {% endif %}
+    {% if cpu_move and cpu_pause %}{{ computer_continue() }}{% endif %}
     {% if g.prompt.back and not cpu_move %}
     <form method="post" action="{{ url_for('play') }}" class="choice-back">{{ identity() }}<button name="action" value="choice_back">{{ tr('Back') }}</button></form>
     {% endif %}
   </div>
 </section>
 {% endif %}
-{% if cpu_move %}
+{% if cpu_move and not cpu_pause %}
 <form id="computer-step" method="post" action="{{ url_for('play') }}" data-delay="{{ cpu_delay }}">
-  {{ identity() }}<input type="hidden" name="action" value="computer_step">
-  <noscript><button type="submit">{{ tr('Show next computer move') }}</button></noscript>
+  {{ identity() }}
+  <input type="hidden" name="action" value="computer_step">
+  <noscript><button type="submit">{{ tr('Continue') }}</button></noscript>
 </form>
 <script defer src="{{ url_for('static', filename='computer-playback.js') }}"></script>
 {% endif %}

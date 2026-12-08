@@ -1,8 +1,12 @@
 """Server-independent PostStori rules. State consists only of JSON values."""
 from collections import Counter
 from itertools import combinations, product
+from fractions import Fraction
 from random import Random
 from time import time
+
+import economy
+import star_finances
 
 FIELDS = {
     'Bakery': ('🧁', 'Making Batter', 'Using the Oven', 'Measuring Ingredients', 'Decorating'),
@@ -40,7 +44,8 @@ REPAIR_EVENTS = {
 EVENTS = ('lucky', 'surprise', 'oops', 'slow', 'field_gain', 'field_gain', 'field_loss',
           'field_loss', 'skill_gain', 'skill_gain', 'skill_loss', 'skill_loss', 'mine', 'yours', 'extra_move',
           *REPAIR_EVENTS)
-AWARDS = ('Biggest Owner', 'Best Team Player', 'Skill Explorer', 'Best Builder')
+AWARDS = ('Highest Net Worth', 'Best Team Player', 'Skill Explorer', 'Best Builder')
+PROPERTY_VALUE_ROUNDS = 6
 
 
 class RuleError(ValueError):
@@ -60,7 +65,7 @@ def rng(game):
 
 
 def new_game(players, fields, seed, game_length='short', *, tax_season=False, trophy_mode='celebration',
-             long_projects=2):
+             long_projects=2, real_world_costs=False):
     require(1 <= len(players) <= 4 and all(
         name.strip() and character in CHARACTERS for name, character in players
     ), 'Give each player a name and a character.')
@@ -72,7 +77,8 @@ def new_game(players, fields, seed, game_length='short', *, tax_season=False, tr
     require(trophy_mode in ('celebration', 'competitive'), 'Choose a trophy mode.')
     game = dict(version=8, revision=0, seed=seed, rng=0, fields=fields, start=time(), retired=[],
                 game_length=game_length, project_target=1 if game_length == 'short' else long_projects,
-                tax_season=tax_season, trophy_mode=trophy_mode, used_actions=[],
+                tax_season=tax_season, trophy_mode='competitive' if real_world_costs else trophy_mode, used_actions=[],
+                real_world_costs=real_world_costs,
                 players=[dict(name=n.strip(), character=c, hand=[], position=0, coins=0, offers=0, counters=0)
                          for n, c in players], cards={}, piles={f: [] for f in [*fields, GENERAL]},
                 projects={}, missing={}, phase='roll', actions=0, turn=1, round=1, die=None, queue=[],
@@ -109,7 +115,15 @@ def new_game(players, fields, seed, game_length='short', *, tax_season=False, tr
 
 
 def name(game, player):
+    if player == economy.BANK:
+        return 'Bank'
     return game['players'][player]['name']
+
+
+def board_square(game, position):
+    if game.get('real_world_costs') and position in (5, 24):
+        return 'Life Event Card'
+    return BOARD[position]
 
 
 def skill(game, card):
@@ -163,8 +177,17 @@ def order(game, players):
     return sorted(players, key=lambda p: (p - game['active']) % len(game['players']))
 
 
+def active_players(game):
+    return [p for p, person in enumerate(game['players']) if not person.get('left')]
+
+
+def next_seat(game, player):
+    count = len(game['players'])
+    return min(active_players(game), key=lambda p: (p - player - 1) % count)
+
+
 def owners(slots):
-    return {slot['owner'] for slot in slots if slot}
+    return {slot['owner'] for slot in slots if slot and slot['owner'] != economy.BANK}
 
 
 def project_name(key):
@@ -204,10 +227,12 @@ def event_options(game, kind):
     if kind in REPAIR_EVENTS:
         field, _ = REPAIR_EVENTS[kind]
         stars = Counter(slot['owner'] for key, slots in game['projects'].items()
-                        if key.split('|')[0] == field and all(slots) for slot in slots)
+                        if key.split('|')[0] == field and all(slots) for slot in slots
+                        if slot['owner'] != economy.BANK)
         return {player: count for player, count in stars.items() if game['players'][player]['coins']}
     if kind in ('mine', 'yours'):
-        return [key for key, slots in game['projects'].items() if p in owners(slots) and len(owners(slots)) > 1]
+        return [key for key, slots in game['projects'].items()
+                if p in owners(slots) and len(owners(slots)) > 1]
     if kind.startswith('field'):
         options = {}
         for field in game['fields']:
@@ -221,14 +246,15 @@ def event_options(game, kind):
         options = {}
         for exact in sorted({card['skill'] for card in game['cards'].values()}):
             if kind.endswith('gain'):
-                people = {p for p in range(len(game['players']))
+                people = {p for p in active_players(game)
                           if any(skill(game, c) == exact for c in hand(game, p))}
                 people.update(slot['contributor'] for slots in game['projects'].values()
                               for slot in slots if slot and skill(game, slot['card']) == exact)
+                people.intersection_update(active_players(game))
                 if people and total >= len(people):
                     options[exact] = order(game, people)
             else:
-                people = [p for p in range(len(game['players'])) if removable(game, p, exact=exact)]
+                people = [p for p in active_players(game) if removable(game, p, exact=exact)]
                 if people:
                     options[exact] = order(game, people)
         return options
@@ -241,7 +267,7 @@ def transfer(game, key, giver, receiver):
     before = [sum(slot is not None and slot['owner'] == p for slot in slots) for p in (giver, receiver)]
     for slot in slots:
         if slot and slot['owner'] == giver:
-            slot['owner'] = receiver
+            star_finances.transfer(game, slot, receiver, 'Life Event transfer')
     log(game, f"{project_name(key)} · {name(game, giver)} gave {before[0]} ★ to "
         f"{name(game, receiver)}. {name(game, giver)} {before[0]} → 0 ★. "
         f"{name(game, receiver)} {before[1]} → {sum(before)} ★.", 'stars')
@@ -295,10 +321,16 @@ def start_event(game, force=None):
         + ', '.join(name(game, player) for player in affected), 'event')
     game['queue'].insert(0, ['event_done'])
     if kind in REPAIR_EVENTS:
+        field, _ = REPAIR_EVENTS[kind]
         for player in affected:
             person = game['players'][player]
             expense = min(person['coins'], options[player])
             person['coins'] -= expense
+            for key, slots in game['projects'].items():
+                if key.split('|')[0] == field and all(slots):
+                    for slot in slots:
+                        if slot['owner'] == player:
+                            star_finances.record(game, slot, 'Repairs', -Fraction(expense, options[player]), title)
             log(game, f'{person["name"]} paid {expense} coins for repairs ({options[player]} stars).')
     elif kind in ('lucky', 'surprise', 'extra_move') or kind.endswith('gain'):
         game['queue'][0:0] = [['draw', player, 2 if kind == 'surprise' else 1,
@@ -388,7 +420,7 @@ def exchange_options(game, player, different):
 def trade_options(game, player, gifts):
     options = []
     for target, person in enumerate(game['players']):
-        if target == player:
+        if target == player or person.get('left'):
             continue
         if hand(game, player) or (gifts and can_buy_skill(game, player)):
             for card in person['hand']:
@@ -398,9 +430,14 @@ def trade_options(game, player, gifts):
     if gifts and game['players'][player]['coins'] > 0:
         for key, slots in game['projects'].items():
             if all(slots) and player in owners(slots):
-                for seller in sorted(owners(slots) - {player}):
-                    options.append([f'Buy a star in {project_name(key)} from {name(game, seller)}',
-                                    ['price_skill_or_star', player, seller, 'star', key]])
+                for slot in slots:
+                    seller = slot['owner']
+                    if seller != player and seller != economy.BANK:
+                        item = [key, slot['card']]
+                        options.append([f'Buy {deal_item(game, "star", item)} from {name(game, seller)}',
+                                        ['price_skill_or_star', player, seller, 'star', item]])
+    if gifts and game.get('real_world_costs'):
+        options.extend(economy.loan_choices(game, player))
     return options
 
 
@@ -552,7 +589,21 @@ def can_buy_skill(game, player):
 
 
 def deal_item(game, kind, item):
-    return card_label(game, item) if kind == 'skill' else f'one star in {project_name(item)}'
+    if kind == 'skill':
+        return card_label(game, item)
+    if isinstance(item, str):
+        return f'one star in {project_name(item)}'
+    key, card = item
+    return f'{skill(game, card)} star in {project_name(key)}'
+
+
+def sale_star(game, seller, item):
+    key, card = (item, None) if isinstance(item, str) else item
+    slots = game['projects'].get(key)
+    slot = next((slot for slot in slots if slot['owner'] == seller
+                 and (card is None or slot['card'] == card)), None) if slots and all(slots) else None
+    require(slot is not None, 'That star is no longer available.')
+    return key, slot
 
 
 def offer_price(game, title, action, args, detail, maximum=None, *, actor=None):
@@ -567,6 +618,10 @@ def record_initial_offer(game, player):
 
 def deal_option(game, action, args, price):
     buyer, seller, kind, item, *extra = args
+    if kind == 'star':
+        key, slot = sale_star(game, seller, item)
+        item = [key, slot['card']]
+        args = [buyer, seller, kind, item, *extra]
     people = [name(game, buyer), name(game, seller)]
     item_name = deal_item(game, kind, item)
     if action == 'price_skill_or_star':
@@ -613,11 +668,14 @@ def deal_option(game, action, args, price):
         prompt(game, f'{people[0]}, build together?', [
             ['Accept', ['purchase_build_do', *args]],
             ['Decline', ['trade_decline', buyer]],
-        ], describe_build(game, buyer, seller, key, placements) + ' · No coins change hands.', actor=buyer)
+        ], describe_build(game, buyer, seller, key, placements)
+           + (' · Construction costs apply.' if game.get('real_world_costs') else ' · No coins change hands.'), actor=buyer)
     elif action == 'purchase_build_do':
         key, placements = extra
         require(item in hand(game, seller) and any(card == item for _, card in placements))
         complete_build(game, key, placements, seller, prepaid=True)
+    if kind == 'star' and game['prompt']:
+        game['prompt']['star_offer'] = item
 
 
 def describe_build(game, buyer, seller, key, placements):
@@ -640,24 +698,40 @@ def buy(game, buyer, seller, kind, item, amount):
         hand(game, seller).remove(item)
         hand(game, buyer).append(item)
     else:
-        slots = game['projects'].get(item)
-        require(slots and all(slots) and {buyer, seller} <= owners(slots),
+        key, slot = sale_star(game, seller, item)
+        require(buyer in owners(game['projects'][key]),
                 'You can buy a star only in a project you share.')
-        next(slot for slot in slots if slot['owner'] == seller)['owner'] = buyer
+        item = [key, slot['card']]
+        star_finances.transfer(game, slot, buyer, 'Star purchase', price=amount)
     game['players'][buyer]['coins'] -= amount
     game['players'][seller]['coins'] += amount
     log(game, f'{name(game, buyer)} paid {name(game, seller)} {amount} coins for '
         f'{deal_item(game, kind, item)}.', 'trade')
 
 
-def pay_players(game):
+def star_income_counts(game):
     stars = Counter(slot['owner'] for slots in game['projects'].values() if all(slots) for slot in slots)
+    general_stars = Counter(slot['owner'] for slots in game['projects'].values() if all(slots)
+                            for slot in slots if game['cards'][slot['card']]['pile'] == GENERAL)
+    return stars, general_stars
+
+
+def pay_players(game):
+    stars, general_stars = star_income_counts(game)
+    for slots in game['projects'].values():
+        if all(slots):
+            for slot in slots:
+                star_finances.record(game, slot, 'Star income', star_finances.income_per_round(game, slot))
     game['payday'] = []
     for p, person in enumerate(game['players']):
-        amount = 1 + stars[p]
+        if person.get('left'):
+            continue
+        general = general_stars[p] + sum(game['cards'][card]['pile'] == GENERAL for card in person['hand'])
+        amount = 1 + stars[p] + general
         person['coins'] += amount
-        game['payday'].append({'name': person['name'], 'stars': stars[p], 'amount': amount})
-        log(game, f"Payday: {person['name']} earned {amount} coins (1 for playing + {stars[p]} for stars).")
+        game['payday'].append({'name': person['name'], 'stars': stars[p], 'amount': amount, 'general': general})
+        log(game, f"Payday: {person['name']} earned {amount} coins "
+                  f"(1 for playing + {stars[p]} for stars + {general} for general skills).")
 
 
 def collect_tax(game):
@@ -686,11 +760,13 @@ def end_early(game):
     log(game, 'The players ended the game early.')
 
 
-def apply_option(game, option, price=None):
+def apply_option(game, option, price=None, loan_terms=None):
     action, *args = option
     if action == 'skip':
         return
-    if action in DEAL_ACTIONS:
+    if action.startswith('economy_'):
+        economy.apply(game, action, args, price, loan_terms)
+    elif action in DEAL_ACTIONS:
         deal_option(game, action, args, price)
     elif action == 'request_skill':
         request_skill(game, args[0])
@@ -800,7 +876,7 @@ def apply_option(game, option, price=None):
         complete_build(game, *args)
 
 
-def complete_build(game, key, placements, partner=None, *, prepaid=False):
+def complete_build(game, key, placements, partner=None, *, prepaid=False, funded=False, loan_fees=None):
     player = game['active']
     field = key.split('|')[0]
     cards = [card for _, card in placements]
@@ -814,10 +890,22 @@ def complete_build(game, key, placements, partner=None, *, prepaid=False):
             and skill(game, cards[0]) != skill(game, cards[1])
             and {contributors[card] for card in cards} == set(people),
             'A project needs all four matching skills before it can be built.')
+    if game.get('real_world_costs') and not funded:
+        economy.start_build(game, key, placements, partner, prepaid, contributors)
+        return
     for card in cards:
         hand(game, contributors[card]).remove(card)
     game['projects'][key] = [dict(card=card, contributor=contributors[card], owner=contributors[card])
                              for card in cards]
+    contributed = Counter(contributors[card] for card in cards)
+    for slot in game['projects'][key]:
+        owner = slot['owner']
+        star_finances.start(game, slot, 'Construction')
+        if funded:
+            cost = Fraction(10, PROJECT_SIZE) if partner is None else 2
+            star_finances.record(game, slot, 'Building cost', -cost)
+            fee = (loan_fees or {}).get(owner, 0)
+            star_finances.record(game, slot, 'Share of loan fee', -Fraction(fee, contributed[owner]))
     builders = ' and '.join(name(game, p) for p in people)
     log(game, f'{builders} built {project_name(key)} with '
         + ' + '.join(skill(game, card) for card in cards), 'project')
@@ -901,7 +989,7 @@ def move_after_roll(game):
     destination = origin + die
     person['position'] = destination % 36
     game['movement'] = [position % 36 for position in range(origin, destination + 1)]
-    square = BOARD[person['position']]
+    square = board_square(game, person['position'])
     log(game, f'{name(game, p)} rolled {die} and landed on {square}.', 'roll')
     if destination >= 36:
         log(game, f'{name(game, p)} passed START and earned a skill.')
@@ -936,7 +1024,7 @@ def controls(game):
     return result
 
 
-def command(game, action, index=None, card=None, price=None):
+def command(game, action, index=None, card=None, price=None, loan_terms=None):
     if action == 'toggle_learning':
         require(game['phase'] != 'finished' and not game['prompt'])
         player = game['players'][game['active']]
@@ -956,7 +1044,7 @@ def command(game, action, index=None, card=None, price=None):
         require(index is not None and 0 <= index < len(options))
         option = options[index][1]
         game['prompt'] = None
-        apply_option(game, option, price)
+        apply_option(game, option, price, loan_terms)
         if game['prompt'] and option[0] in ('request_skill', 'gift_target', 'price_skill_or_star'):
             game['prompt']['back'] = previous
     elif action == 'choice_back':
@@ -980,7 +1068,9 @@ def command(game, action, index=None, card=None, price=None):
             log(game, f'{name(game, p)} passed.')
             game['actions'] = 0
     advance(game)
+    economy.advance(game)
     advance_turn_if_needed(game)
+    economy.advance(game)
 
 
 def learning_options(game, available):
@@ -1009,7 +1099,7 @@ def advance_turn_if_needed(game):
         if no_moves or not game['actions']:
             if no_moves:
                 game['metrics']['no_moves'] = game['metrics'].get('no_moves', 0) + 1
-            next_player = (game['active'] + 1) % len(game['players'])
+            next_player = next_seat(game, game['active'])
             collect_tax(game)
             if next_player == game['first']:
                 pay_players(game)
@@ -1047,10 +1137,22 @@ def scores(game):
 def award_results(game):
     raw = scores(game)
     prizes = [*AWARDS, 'Most Coins at the End', 'Best Negotiator']
-    totals = [[owner, builds + person.get('offers', 0), explorer, builder, person['coins'], person['counters']]
-              for (owner, builds, explorer, builder), person in zip(raw, game['players'])]
+    stars, general_stars = star_income_counts(game)
+    totals, finances = [], []
+    for p, ((_, builds, explorer, builder), person) in enumerate(zip(raw, game['players'])):
+        owed, receivable = economy.balances(game, p)
+        net_cash = person['coins'] + receivable - owed
+        star_value = PROPERTY_VALUE_ROUNDS * (stars[p] + general_stars[p])
+        totals.append([net_cash + star_value, builds + person.get('offers', 0), explorer,
+                       builder, net_cash, person['counters']])
+        finances.append(dict(cash=person['coins'], stars=star_value, owed=owed, receivable=receivable))
+    if game.get('real_world_costs'):
+        prizes.append('Best Risk Taker')
+        for total, person in zip(totals, game['players']):
+            total.append(len(set(person.get('repaid_projects', []))))
     best = [max(column) for column in zip(*totals)]
-    celebration = game.get('trophy_mode') == 'celebration'
+    has_finances = any(any(row.values()) for row in finances)
+    celebration = game.get('trophy_mode') == 'celebration' and not game.get('real_world_costs')
     exclusive = {}
     if celebration:
         for category, prize in enumerate(prizes):
@@ -1068,14 +1170,16 @@ def award_results(game):
             if stars or skills:
                 projects.append(dict(name=project_name(key), stars=stars, percent=stars * 100 // PROJECT_SIZE,
                                      skills=skills))
-        awards = [prize for i, prize in enumerate(prizes) if totals[p][i] == best[i] > 0]
+        awards = [prize for i, prize in enumerate(prizes)
+                  if totals[p][i] == best[i] and (best[i] > 0 or i == 0 and has_finances)]
         if celebration:
             awards = [exclusive[p]] if p in exclusive else []
-        if len(raw) == 1:
+        if len(raw) == 1 and not game.get('real_world_costs'):
             awards = ['Project champion'] if not game.get('ended_early') else []
         ranks = [1 + sum(other[i] > score for other in totals) for i, score in enumerate(totals[p])]
         results.append(dict(name=name(game, p), awards=awards, scores=totals[p], projects=projects, ranks=ranks,
-                            offers=game['players'][p].get('offers', 0), shared_builds=values[1]))
+                            offers=game['players'][p].get('offers', 0), shared_builds=values[1],
+                            finances=finances[p], value_rounds=PROPERTY_VALUE_ROUNDS))
     return results
 
 
@@ -1109,12 +1213,19 @@ def validate(game):
             if slot:
                 card = slot['card']
                 assert fits(game, field, i, card)
-                assert all(0 <= slot[attr] < len(game['players']) for attr in ('owner', 'contributor'))
+                assert 0 <= slot['contributor'] < len(game['players'])
+                assert slot['owner'] == economy.BANK or 0 <= slot['owner'] < len(game['players'])
                 located.append(card)
     if game['prompt']:
         option = game['prompt']['options'][0][1]
         if option[0] == 'keep':
             located.extend(option[2:])
     assert sorted(located) == sorted(game['cards'])
+    if game.get('real_world_costs'):
+        for loan in game.get('loans', []):
+            assert loan['borrower'] in active_players(game)
+            assert loan['lender'] == economy.BANK or loan['lender'] in active_players(game)
+            assert loan['remaining'] > 0 and sum(amount * count for amount, count in economy.schedule_for(loan)) == loan['remaining']
+        assert all(economy.find_slot(game, star)['owner'] == economy.BANK for star in game.get('bank_stars', []))
     event_ids = game['deck'] + game['discard'] + ([game['event']['id']] if game['event'] else [])
     assert sorted(event_ids) == list(range(len(EVENTS)))
