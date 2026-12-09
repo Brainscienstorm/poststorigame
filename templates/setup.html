@@ -7,6 +7,12 @@
   </nav>
   <header class="welcome">
     <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
+    <nav class="poststori-links poststori-links-intro" aria-label="PostStori">
+      <strong>{{ 'Par PostStori' if language == 'fr' else 'From PostStori' }}</strong>
+      <a href="https://poststori.com" target="_blank" rel="noopener noreferrer">PostStori.com ↗</a>
+      <a href="https://substack.com/@poststori" target="_blank" rel="noopener noreferrer">{{ 'PostStori sur Substack' if language == 'fr' else 'PostStori on Substack' }} ↗</a>
+    </nav>
+    {% if language == 'fr' %}<p><small>Les contenus de PostStori, dont le livre <em>Swinzy</em>, sont pour l’instant disponibles uniquement en anglais.</small></p>{% endif %}
     <h1>{{ tr("The Project Game") }}</h1>
     <p>{{ tr("Every skill can build a story!") }}</p>
     {{ guide_link() }}

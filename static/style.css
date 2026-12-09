@@ -329,4 +329,15 @@ summary{cursor:pointer;font-weight:750}
 .guide-link{display:inline-flex;align-items:center;justify-content:center;color:#19483d;border:1px solid #91a9a0;background:#f6fcf9;border-radius:.45rem;padding:.2rem .42rem;font-weight:750;text-decoration:none;text-align:center}
 .guide-link:hover{background:#dbeee4}
 .welcome .guide-link{margin-top:.55rem}
+.poststori-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem .65rem}
+.poststori-links .guide-link{margin:0;min-height:2.15rem}
+.poststori-links-intro{width:fit-content;max-width:calc(100% - 1.5rem);margin:0 auto 1rem;padding:.4rem .7rem;border:1px solid #ead6a4;border-radius:.65rem;background:#fff7e2;color:#543d1d;font-size:.84rem}
+.poststori-links-intro a{color:inherit;text-underline-offset:.16em}
+.poststori-feature{text-align:center;display:grid;justify-items:center;gap:.75rem;padding:clamp(.9rem,3vw,1.6rem);border:1px solid #e6c36e;border-radius:1rem;background:#fff3ce}
+.poststori-feature h2,.poststori-feature h3{color:#244e40}
+.poststori-feature p{max-width:53ch}
+.poststori-story{padding:.6rem .9rem;border-radius:.6rem;background:#fffdf5}
+.poststori-story p{margin-top:.2rem}
+.poststori-feature .guide-link:first-child{background:var(--gold);border-color:#92641e;color:var(--navy)}
+.poststori-feature .guide-link:first-child:hover{background:#ffda7b}
 .header-actions .guide-link{font-size:clamp(.56rem,1.55vw,.86rem);line-height:1.12}

@@ -24,6 +24,23 @@
     {% endfor %}</ul>{% endif %}</article>
   {% endfor %}
   </div>
+  <section class="poststori-feature" aria-labelledby="poststori-discover">
+    <h2 id="poststori-discover">{{ 'D’autres façons d’apprendre et de se rapprocher' if language == 'fr' else 'More ways to learn and connect' }}</h2>
+    {% if language == 'fr' %}
+    <p>Découvrez les Storis de PostStori et des activités éducatives qui invitent les enfants à apprendre en faisant et donnent à toute la famille de quoi discuter.</p>
+    {% else %}
+    <p>Discover PostStori Storis and educational activities that encourage kids to learn by doing and give your family something to talk about together.</p>
+    {% endif %}
+    <div class="poststori-story">
+      <h3>{{ 'Rencontrez Swinzy' if language == 'fr' else 'Meet Swinzy' }}</h3>
+      <p>{{ 'Une petite mouche veut faire du miel. Un ours a la recette. Que peuvent-ils faire ensemble ?' if language == 'fr' else 'A little fly wants to make honey. A bear has the recipe. What can they make together?' }}</p>
+      {% if language == 'fr' %}<p><small>Le livre <em>Swinzy</em> et les autres contenus de PostStori sont pour l’instant disponibles uniquement en anglais.</small></p>{% endif %}
+    </div>
+    <nav class="poststori-links" aria-label="PostStori">
+      <a class="guide-link" href="https://poststori.com" target="_blank" rel="noopener noreferrer">{{ 'Découvrir PostStori.com' if language == 'fr' else 'Explore PostStori.com' }} ↗</a>
+      <a class="guide-link" href="https://substack.com/@poststori" target="_blank" rel="noopener noreferrer">{{ 'Suivre PostStori sur Substack' if language == 'fr' else 'Follow PostStori on Substack' }} ↗</a>
+    </nav>
+  </section>
   {% for player, payment in g.payment_notices|default([]) %}<p>{{ msg(payment) }}</p>{% endfor %}
   <details><summary>{{ tr("Game History") }}</summary><ol>{% for entry in g.history %}<li>{{ msg(entry.text) }}</li>{% endfor %}</ol></details>
   {% if metrics %}<details><summary>{{ tr("Developer playtest metrics") }}</summary><dl>{% for label,value in metrics.items() %}<div><dt>{{ msg(label) }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
