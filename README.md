@@ -1,4 +1,4 @@
-# Ko-Builders
+# Ko-Builders™
 
 A local, 1–4 player pass-and-play board game. The app uses Flask, Python, and HTML/CSS. It includes the supplied PostStori logo.
 
