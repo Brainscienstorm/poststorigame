@@ -54,6 +54,9 @@ def create_app(save_path=None, developer=False):
             if state['version'] == 7:
                 upgrade_playtest_rules(state)
                 save(state)
+            for player in state['players']:
+                if player.get('computer') and player['name'] == 'Ludvig':
+                    player['name'] = 'Ludwig'
             if state.get('real_world_costs'):
                 state['trophy_mode'] = 'competitive'
             return state
@@ -175,6 +178,7 @@ def create_app(save_path=None, developer=False):
                 count = int(form.get('count', '1'))
                 rules.require(1 <= count <= 4, 'Choose one to four players.')
                 choices = [form.get(f'computer{i}', '') for i in range(count)]
+                choices = ['Ludwig' if choice == 'Ludvig' else choice for choice in choices]
                 rules.require(all(not choice or choice in PRESETS for choice in choices), 'Choose a listed computer player.')
                 rules.require(any(not choice for choice in choices), 'Keep at least one human player.')
                 players = [(choice or form.get(f'name{i}', ''), form.get(f'character{i}', ''))

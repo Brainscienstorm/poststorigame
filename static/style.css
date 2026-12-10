@@ -62,7 +62,7 @@ legend{font-weight:800;margin-bottom:.55rem;font-size:1.12rem}
 .cpu-profile{display:none;align-items:center;gap:.5rem;font-size:.82rem}
 .person:has(option[value="Cindy"]:checked) [data-preset="Cindy"],
 .person:has(option[value="Christian"]:checked) [data-preset="Christian"],
-.person:has(option[value="Ludvig"]:checked) [data-preset="Ludvig"],
+.person:has(option[value="Ludwig"]:checked) [data-preset="Ludwig"],
 .person:has(option[value="Mark"]:checked) [data-preset="Mark"],
 .person:has(option[value="Mary"]:checked) [data-preset="Mary"],
 .person:has(option[value="Silvia"]:checked) [data-preset="Silvia"],

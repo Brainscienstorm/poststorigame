@@ -6,7 +6,7 @@ import economy
 
 
 PRESETS = {
-    'Cindy': 1, 'Christian': 1, 'Ludvig': 1,
+    'Cindy': 1, 'Christian': 1, 'Ludwig': 1,
     'Mark': 2, 'Mary': 2, 'Silvia': 2,
     'Jordan': 3, 'Jared': 3, 'Quinn': 3,
 }
@@ -14,12 +14,12 @@ PRESETS = {
 GOALS = {
     'Cindy': 'coins', 'Mary': 'coins', 'Jared': 'coins',
     'Christian': 'net_worth', 'Mark': 'net_worth', 'Quinn': 'net_worth',
-    'Ludvig': 'terms', 'Silvia': 'terms', 'Jordan': 'terms',
+    'Ludwig': 'terms', 'Silvia': 'terms', 'Jordan': 'terms',
 }
 DESCRIPTIONS = {
     'Cindy': 'I like a good deal that leaves me with coins to spare.',
     'Christian': 'I look for the skill I’m missing so I can build and earn stars.',
-    'Ludvig': 'If I like your offer, I might still ask if you can make it a little better.',
+    'Ludwig': 'If I like your offer, I might still ask if you can make it a little better.',
     'Mark': 'I look for trades that help me build my next project and grow what I own.',
     'Mary': 'I’ll spend on a good deal, but I keep some coins ready for my next move.',
     'Silvia': 'I look at what we can each build after a trade and use that to bargain.',
