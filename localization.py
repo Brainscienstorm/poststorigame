@@ -7,6 +7,49 @@ LANGUAGES = ('en', 'fr')
 
 # These names are presentation only. Game fields and cards retain their original IDs.
 FRENCH = dict(line.split('|', 1) for line in """
+Minor Maintenance|Petit entretien
+Major Maintenance|Gros entretien
+Catastrophic Maintenance|Entretien d’urgence
+Productivity Boost|Gain de productivité
+Consumption Boom|Hausse de la consommation
+Economic Boost|Coup de pouce à l’économie
+Skill Expense|Dépense liée à une compétence
+Skill Bonus|Prime liée à une compétence
+Tax Refund|Remboursement d’impôts
+City Taxes|Taxes municipales
+Take One Star|Prendre une étoile
+Give One Star|Donner une étoile
+Project Grant|Subvention de projet
+Life Event Income|Revenus d’un événement de vie
+Choose the missing skill for one project.|Choisis la compétence manquante pour un projet.
+Choose one star in a project you co-founded.|Choisis une étoile dans un projet que tu as cofondé.
+Make room for the grant|Fais de la place pour la subvention
+Return a skill you do not need for this project.|Rends une compétence dont tu n’as pas besoin pour ce projet.
+Borrow 10 coins from the bank|Emprunter 10 pièces à la banque
+Choose a star to pledge|Choisis une étoile à donner en garantie
+The bank takes this star if you default.|Si tu ne rembourses pas le prêt, la banque prend cette étoile.
+Choose a repayment plan|Choisis un plan de remboursement
+Collateral|Garantie
+If you default, the bank takes your entire share of this project.|Si tu ne rembourses pas le prêt, la banque prend toute ta part de ce projet.
+If you default, the bank takes this star.|Si tu ne rembourses pas le prêt, la banque prend cette étoile.
+Paid {paid} coins · Due now {due} · Balance {remaining}|Déjà payé : {paid} pièces · À payer maintenant : {due} · Solde : {remaining}
+Ask for one more round to pay. You have {count} extensions left.|Demande un tour de table de plus pour payer. Il te reste {count} délai(s).
+If you default, the bank takes {count} pledged star(s) in {project}.|Si tu ne rembourses pas le prêt, la banque prend {count} étoile(s) en garantie dans {project}.
+If you default without collateral, you leave the table.|Si tu ne rembourses pas le prêt et que tu n’as aucune garantie, tu quittes la table.
+Life Event bill|Facture d’un événement de vie
+You owe {due} coins and have {cash}.|Tu dois {due} pièces et tu en as {cash}.
+Cover the bill with a loan or a star sale. If you leave the table, the bank collects the coins you have.|Paie la facture grâce à un prêt ou à la vente d’une étoile. Si tu quittes la table, la banque prend les pièces que tu as.
+Offer to sell a star|Proposer de vendre une étoile
+Choose a star and a buyer|Choisis une étoile et un acheteur
+Set a sale price|Fixe un prix de vente
+Buy this star?|Achètes-tu cette étoile ?
+Leave the table|Quitter la table
+Leave the table?|Veux-tu quitter la table ?
+You will still appear in the results.|Tu apparaîtras dans les résultats.
+Co-owner first choice|Priorité aux copropriétaires
+Loans are repaid automatically. You can ask for up to three extensions. If you default on a bank construction loan, the bank takes your entire share of that project.|Les prêts sont remboursés automatiquement. Tu peux demander jusqu’à trois délais. Si tu ne rembourses pas un prêt bancaire de construction, la banque prend toute ta part de ce projet.
+{count} star(s) · Price starts at {price} coins|{count} étoile(s) · Prix de départ : {price} pièces
+Nobody bought the collateral. The bank keeps it.|Personne n’a acheté la garantie. La banque la garde.
 Real-World Costs|Coûts réels
 Finances|Finances
 A moment to celebrate what each player did well|Un moment pour célébrer le point fort de chacun
@@ -415,6 +458,10 @@ def translate(language, message, **values):
 # Saved prompts and history contain rendered English text. Match whole messages
 # so player names can stay untouched while their card and project labels change.
 MESSAGE_PATTERNS = """
+{name}, bid on the collateral|{name}, veux-tu enchérir sur la garantie ?
+Buy for {count} coins|Acheter pour {count} pièces
+Bank took {count} ★ in {item}. The loan is closed.|La banque a pris {count} ★ dans {item}. Le prêt est clos.
+{name} gave one star to {other} in {item}.|{name} a donné une étoile à {other} dans {item}.
 {name}, buy out an owner?|{name}, veux-tu racheter les parts d’un joueur ?
 {name}, name a price?|{name}, veux-tu proposer un prix ?
 {count} stars in {item}|{count} étoile(s) dans {item}

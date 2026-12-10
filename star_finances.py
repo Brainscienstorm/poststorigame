@@ -21,10 +21,13 @@ def current(game, slot):
     return start(game, slot, 'Opening ownership', opening=True)
 
 
-def record(game, slot, category, amount, detail=None):
+def record(game, slot, category, amount, detail=None, *, owner=None):
     amount = Fraction(amount)
     if amount:
-        current(game, slot)['entries'].append(dict(
+        ownership = current(game, slot)
+        if owner is not None and ownership['owner'] != owner:
+            ownership = next(row for row in reversed(slot['ownership_history']) if row['owner'] == owner)
+        ownership['entries'].append(dict(
             round=game['round'], category=category, amount=[amount.numerator, amount.denominator],
             detail=detail,
         ))

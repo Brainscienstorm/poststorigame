@@ -54,6 +54,7 @@ def create_app(save_path=None, developer=False):
             if state['version'] == 7:
                 upgrade_playtest_rules(state)
                 save(state)
+            rules.life_events.upgrade_deck(state)
             for player in state['players']:
                 if player.get('computer') and player['name'] == 'Ludvig':
                     player['name'] = 'Ludwig'
@@ -346,7 +347,7 @@ def upgrade_complete_builds(state):
 
 def upgrade_game_modes(state):
     state.update(version=4, game_length='short', revision=state['revision'] + 1)
-    state['deck'].append(rules.EVENTS.index('extra_move'))
+    state['deck'].append(14)  # Bonus Draw in the legacy deck.
     if state['prompt'] and state['prompt']['options'][0][1][0] == 'trade_do':
         option = state['prompt']['options'][0][1]
         rules.spend(state, 'trade')
@@ -426,7 +427,7 @@ def upgrade_playtest_rules(state):
     state.update(version=8, tax_season=False, trophy_mode='competitive',
                  used_actions=state.get('used_actions', []),
                  actions=min(state['actions'], rules.ACTIONS), revision=state['revision'] + 1)
-    state['deck'].extend(range(rules.EVENTS.index('extra_move') + 1, len(rules.EVENTS)))
+    state['deck'].extend(range(15, 22))  # Repair cards in the legacy deck.
     if state['phase'] == 'dice':
         rules.command(state, 'dice_continue')
 

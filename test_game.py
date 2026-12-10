@@ -129,15 +129,15 @@ class RulesTests(unittest.TestCase):
                 choose(g, 'skip')
                 self.assertIsNone(g['prompt'])
 
-    def test_repairs_charge_current_owners_only_and_never_create_debt(self):
+    def test_maintenance_charges_each_owner_per_star(self):
         g = game()
         shared(g, 'School', done=True)
-        g['players'][0]['coins'] = 1
-        g['players'][1]['coins'] = 5
-        self.assertFalse(r.event_options(g, 'repair_bakery'))
-        r.start_event(g, 'repair_school')
-        self.assertEqual(g['event']['title'], 'School Repairs')
-        self.assertEqual([p['coins'] for p in g['players']], [0, 3])
+        for person in g['players']:
+            person['coins'] = 10
+        r.start_event(g, 'major_maintenance')
+        r.advance(g)
+        self.assertEqual(g['event']['title'], 'Major Maintenance · School')
+        self.assertEqual([p['coins'] for p in g['players']], [4, 4])
         r.validate(g)
 
     def test_celebration_awards_one_trophy_per_player_without_changing_scores(self):
@@ -493,32 +493,17 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(g['projects']['School|1'], complete_school)
         r.validate(g)
 
-    def test_alliance_gain_loss_and_third_owner(self):
-        for event, expected in [('mine', 0), ('yours', 1)]:
+    def test_star_events_transfer_exactly_one_star_between_cofounders(self):
+        for event, expected in [('take_star', [3, 1]), ('give_star', [1, 3])]:
             g = game()
             shared(g, done=True)
             slots = g['projects']['Bakery|1']
-            for i, slot in enumerate(slots):
-                slot['contributor'] = slot['owner'] = int(i < 3)
-            original = [(s['card'], s['contributor']) for s in slots]
-            before_scores = r.scores(g)
+            original = [slot['contributor'] for slot in slots]
             r.start_event(g, event)
-            if event == 'mine':
-                choose(g, 'transfer')
-            self.assertEqual(r.owners(slots), {expected})
-            self.assertEqual(original, [(s['card'], s['contributor']) for s in slots])
-            self.assertEqual(r.scores(g)[expected][0], 4)
-            self.assertEqual([s[1:] for s in before_scores], [s[1:] for s in r.scores(g)])
-            self.assertFalse(r.removable(g, 0))
+            choose(g, 'life_star')
+            self.assertEqual([sum(slot['owner'] == p for slot in slots) for p in range(2)], expected)
+            self.assertEqual(original, [slot['contributor'] for slot in slots])
             r.validate(g)
-        g = game(3)
-        shared(g, done=True)
-        slots = g['projects']['Bakery|1']
-        for i, slot in enumerate(slots):
-            slot['owner'] = [0, 1, 1, 2][i]
-        r.start_event(g, 'mine')
-        choose(g, 'transfer', lambda option: option[2] == 1)
-        self.assertEqual(Counter(s['owner'] for s in slots), {0: 3, 2: 1})
 
     def test_unfinished_skill_loss_removes_transferred_star(self):
         g = game()
@@ -534,77 +519,38 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(sum(s is not None and s['owner'] == 1 for s in slots), 2)
         r.validate(g)
 
-    def test_field_loss_requires_every_owner(self):
-        g = game()
-        shared(g)
-        self.assertEqual(r.event_options(g, 'field_loss'), {'Bakery': [0, 1]})
-        r.start_event(g, 'field_loss')
-        self.assertEqual(sum(slot is not None for slot in g['projects']['Bakery|1']), 1)
-        r.validate(g)
-        g = game()
+    def test_skill_bonus_uses_deployed_skills_and_can_benefit_another_player(self):
+        g = game(3)
         shared(g, done=True)
-        self.assertFalse(r.event_options(g, 'field_loss'))
+        g['active'] = 2
+        self.assertTrue(r.event_options(g, 'skill_bonus'))
+        r.start_event(g, 'skill_bonus')
+        r.advance(g)
+        self.assertEqual(g['players'][2]['coins'], 0)
+        self.assertEqual(sum(p['coins'] for p in g['players']), 1)
+        r.validate(g)
 
-    def test_global_events_reach_other_players(self):
-        for event in ('field_gain', 'skill_gain'):
-            g = game(3)
-            clear_hands(g)
-            g['active'] = 1
-            developer_command(g, 'dev_shared', {'field': 'Bakery'})
-            if event == 'skill_gain':
-                exact = r.skill(g, g['projects']['Bakery|1'][0]['card'])
-                if exact != r.skill(g, g['projects']['Bakery|1'][1]['card']):
-                    give(g, 2, 'Bakery', exact)
-                options = r.event_options(g, 'skill_gain')
-                self.assertEqual(options[exact], [1, 2])
-                self.assertNotIn('Designing Airplanes', options)
-                # Find a deterministic seed whose next variable is Making Batter.
-                for counter in range(20):
-                    g['rng'] = counter
-                    if Random(f"{g['seed']}:{counter}").choice(list(options)) == exact:
-                        break
-            g.update(active=0, actions=2, phase='landing', queue=[['actions']])
-            before = [len(p['hand']) for p in g['players']]
-            r.start_event(g, event)
-            r.advance(g)
-            self.assertIn('Sam', g['prompt']['changes'][0])
-            self.assertIn('Mia', g['prompt']['changes'][0])
-            self.assertEqual([len(p['hand']) for p in g['players']], [before[0], before[1]+1, before[2]+1])
-            choose(g, 'skip')
-            self.assertEqual(g['phase'], 'actions')
-            r.validate(g)
-
-    def test_eligible_deck_and_surprise(self):
+    def test_project_grant_skips_when_ineligible_and_preserves_a_valid_set(self):
         g = game(1)
         clear_hands(g)
-        self.assertEqual(len(g['deck']), len(r.EVENTS))
-        self.assertFalse(r.event_options(g, 'mine'))
-        self.assertFalse(r.event_options(g, 'oops'))
-        g.update(deck=[12, 13, 2, 3], discard=[i for i in range(len(r.EVENTS)) if i not in [12, 13, 2, 3]],
-                 queue=[['actions']], phase='landing', actions=2)
-        r.start_event(g)
-        self.assertEqual(g['event']['title'], 'Slow Day!')
-        self.assertEqual(g['actions'], 1)
-        self.assertEqual(g['deck'], [12, 13, 2])
-        r.advance(g)
-        choose(g, 'skip')
-        self.assertEqual(g['phase'], 'actions')
-        for _ in range(6):
-            give(g, 0, r.GENERAL)
-        r.start_event(g, 'surprise')
-        r.advance(g)
-        self.assertEqual(g['prompt']['options'][0][1][0], 'make_room_random')
-        choose(g, 'make_room_random')
-        self.assertEqual(len(r.hand(g, 0)), 5)
-        r.validate(g)
+        self.assertEqual(len(g['deck']), 22)
+        self.assertEqual(r.EVENTS.count('project_grant'), 2)
+        self.assertFalse(r.event_options(g, 'project_grant'))
+        give(g, 0, 'Bakery', 'Making Batter')
+        give(g, 0, 'Bakery', 'Using the Oven')
+        give(g, 0, r.GENERAL, 'Management Skill')
+        for skill in r.FIELDS['School'][1:4]:
+            give(g, 0, 'School', skill)
+        r.start_event(g, 'project_grant')
         g = json.loads(json.dumps(g))
-        choose(g, 'keep')
+        choose(g, 'life_grant')
+        self.assertEqual(len(g['prompt']['options']), 3)
+        choose(g, 'life_grant_receive')
         self.assertEqual(len(r.hand(g, 0)), 6)
+        self.assertTrue(r.build_options(g, 0))
         choose(g, 'skip')
+        self.assertEqual(len(g['discard']), 1)
         r.validate(g)
-        r.start_event(g, 'extra_move')
-        self.assertEqual(g['actions'], 1)
-        self.assertEqual(g['event']['title'], 'Bonus Draw!')
 
     def test_trade_requests_a_card_from_another_hand_and_requires_consent(self):
         g = game()
@@ -686,7 +632,11 @@ class RulesTests(unittest.TestCase):
                 if g['phase'] == 'dice':
                     r.command(g, 'dice_continue')
                 elif g['prompt']:
-                    r.command(g, 'choose', chooser.randrange(len(g['prompt']['options'])), price=1)
+                    pending = g['prompt']
+                    form = pending.get('loan_form')
+                    terms = [form['amount'], form['fee'], form['rounds']] if form else None
+                    r.command(g, 'choose', chooser.randrange(len(pending['options'])),
+                              price=pending.get('price', {}).get('minimum', 1), loan_terms=terms)
                 else:
                     r.command(g, chooser.choice([key for key, why in r.controls(g).items() if not why]))
                 r.validate(g)
@@ -962,16 +912,16 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertEqual(html.count('aria-label="Square '), 36)
             self.assertIn('Roll first.', html)
             state = json.loads(path.read_text(encoding='utf-8'))
-            form = {'token': state['token'], 'revision': 0, 'action': 'dev_event', 'event': 'lucky'}
+            form = {'token': state['token'], 'revision': 0, 'action': 'dev_event', 'event': 'tax_refund'}
             client.post('/play', data=form, follow_redirects=True)
             client = create_app(path).test_client()
-            self.assertIn('Lucky You!', client.get('/').get_data(as_text=True))
+            self.assertIn('Tax Refund', client.get('/').get_data(as_text=True))
             state = json.loads(path.read_text(encoding='utf-8'))
             form.update(revision=state['revision'], action='choose', choice=0)
             for _ in range(2):
                 client.post('/play', data=form, follow_redirects=True)
             state = json.loads(path.read_text(encoding='utf-8'))
-            self.assertEqual(len(r.hand(state, 0)), 3)
+            self.assertEqual(state['players'][0]['coins'], 10)
             self.assertEqual(state['revision'], 2)
-            self.assertIn('Lucky You!', client.get('/').get_data(as_text=True))
+            self.assertIn('Tax Refund', client.get('/').get_data(as_text=True))
             r.validate(state)

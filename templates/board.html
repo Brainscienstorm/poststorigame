@@ -141,6 +141,9 @@
       {% for loan in loans %}
       <div class="finance-loan">
         <p><strong>{{ tr(loan.other) }} · {{ tr('{amount} coins remaining', amount=loan.remaining) }}</strong></p>
+        {% if loan.collateral %}
+        <p>{{ tr('Collateral') }} · {{ msg(loan.collateral) }} · {{ msg(loan.collateral_stars|join(' · ')) }}</p>
+        {% endif %}
         {% if loan.fee is not none %}
         <p>{{ tr('Amount {amount} + loan price {fee} = {total} coins', amount=loan.principal, fee=loan.fee, total=loan.total) }}</p>
         {% else %}
@@ -403,6 +406,23 @@
       {{ payment_schedule(loan.schedule) }}
     </div>
     {% endif %}
+    {% if g.prompt.collateral %}
+    <p><strong>{{ tr('Collateral') }}</strong> · {{ msg(g.prompt.collateral) }}</p>
+    <p>{{ tr('If you default, the bank takes your entire share of this project.' if g.prompt.construction_collateral else 'If you default, the bank takes this star.') }}</p>
+    {% endif %}
+    {% if g.prompt.missed_payment %}
+    {% set missed = g.prompt.missed_payment %}
+    <p>{{ tr('Paid {paid} coins · Due now {due} · Balance {remaining}', paid=missed.paid, due=missed.due, remaining=missed.remaining) }}</p>
+    {% if missed.extensions %}<p>{{ tr('Ask for one more round to pay. You have {count} extensions left.', count=missed.extensions) }}</p>{% endif %}
+    {% if missed.bank %}<p>{{ tr('If you default, the bank takes {count} pledged star(s) in {project}.', count=missed.stars, project=msg(missed.project)) if missed.stars else tr('If you default without collateral, you leave the table.') }}</p>{% endif %}
+    {% endif %}
+    {% if g.prompt.bill_summary %}
+    <p>{{ tr('You owe {due} coins and have {cash}.', due=g.prompt.bill_summary.due, cash=g.prompt.bill_summary.cash) }}</p>
+    <p>{{ tr('Cover the bill with a loan or a star sale. If you leave the table, the bank collects the coins you have.') }}</p>
+    {% endif %}
+    {% if g.prompt.auction_summary %}
+    <p>{{ tr('{count} star(s) · Price starts at {price} coins', count=g.prompt.auction_summary.stars, price=g.prompt.auction_summary.minimum) }}</p>
+    {% endif %}
     {% if not (cpu_move and g.prompt.options|length == 1 and g.prompt.options[0][1][0] == 'skip') %}
     <form method="post" action="{{ url_for('play') }}" class="choices">
       {{ identity() }}<input type="hidden" name="action" value="choose">
@@ -416,7 +436,7 @@
       </div>
       {% endif %}
       {% if g.prompt.price %}<label>{{ tr('Coins') }} <input name="price" type="number" min="{{ g.prompt.price.minimum|default(1) }}" step="1" {% if g.prompt.price.maximum is not none %}max="{{ g.prompt.price.maximum }}"{% endif %} {% if cpu_move %}value="{{ cpu_move.price if cpu_move.price is not none else '' }}" disabled{% else %}required autofocus{% endif %}></label>{% endif %}
-      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if cpu_move %}disabled{% if cpu_move.index == loop.index0 %} class="cpu-selected"{% endif %}{% elif loop.first and not g.prompt.price and not g.prompt.loan_form %}autofocus{% endif %} {% if option[0] in ('skip', 'economy_pass_bid') or (g.prompt.loan_form and option[0] != 'economy_peer_review') %}formnovalidate{% endif %}>{{ msg(label) }}</button>{% endfor %}
+      {% for label, option in g.prompt.options %}<button name="choice" value="{{ loop.index0 }}" {% if cpu_move %}disabled{% if cpu_move.index == loop.index0 %} class="cpu-selected"{% endif %}{% elif loop.first and not g.prompt.price and not g.prompt.loan_form %}autofocus{% endif %} {% if option[0] in ('skip', 'economy_pass_bid', 'economy_finance_back') or (g.prompt.loan_form and option[0] != 'economy_peer_review') %}formnovalidate{% endif %}>{{ msg(label) }}</button>{% endfor %}
     </form>
     {% endif %}
     {% if cpu_move and cpu_pause %}{{ computer_continue() }}{% endif %}

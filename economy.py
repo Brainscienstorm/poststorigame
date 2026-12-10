@@ -1,4 +1,6 @@
 """Construction financing, loan servicing, and bank auctions for PostStori."""
+from fractions import Fraction
+
 import game as rules
 import star_finances
 
@@ -54,13 +56,106 @@ def statement(game, player):
             fee=fee, remaining=loan['remaining'], due=loan['due'],
             rounds=sum(count for _, count in schedule), schedule=schedule,
             extensions=loan.get('extensions', int(loan.get('extended', False))),
+            collateral=(rules.project_name(loan['key']) if bank_collateral(game, loan) else None),
+            collateral_stars=[rules.card_label(game, slot['card']) for slot in bank_collateral(game, loan)],
         ))
     return {section: rows for section, rows in sections.items() if rows}
 
 
 def draft_borrower(game):
     plan = game.get('financing')
-    return plan['charges'][plan['index']][0] if plan else game['active']
+    return plan['charges'][plan['index']][0] if plan else game.get('life_bill', {}).get('player', game['active'])
+
+
+def pledged(game, card):
+    return any(card in loan.get('collateral', ()) or
+               (loan['lender'] == BANK and loan.get('key') and 'collateral' not in loan
+                and any(slot and slot['card'] == card and slot['owner'] == loan['borrower']
+                        for slot in game['projects'].get(loan['key'], [])))
+               for loan in game.get('loans', []))
+
+
+def available_stars(game, player):
+    return [(key, slot['card']) for key, slots in game['projects'].items() if all(slots)
+            for slot in slots if slot['owner'] == player and not pledged(game, slot['card'])]
+
+
+def bank_choices(game, player):
+    return [['Borrow 10 coins from the bank', ['economy_bank_collateral']]] if available_stars(game, player) else []
+
+
+def select_collateral(game):
+    player = draft_borrower(game)
+    options = [[f'{rules.project_name(key)} · {rules.card_label(game, card)}',
+                ['economy_bank_terms', key, card]] for key, card in available_stars(game, player)]
+    rules.prompt(game, 'Choose a star to pledge', options + [['Back', ['economy_finance_back']]],
+                 'The bank takes this star if you default.', actor=player)
+
+
+def bank_terms(game, key, card):
+    player = draft_borrower(game)
+    rules.require((key, card) in available_stars(game, player))
+    rules.prompt(game, 'Choose a repayment plan', [
+        [terms(rounds, payment), ['economy_bank_contract', key, card, rounds, payment]]
+        for rounds, payment in BANK_PLANS
+    ] + [['Back', ['economy_bank_collateral']]], rules.project_name(key), actor=player)
+
+
+def bank_contract(game, key, card, rounds, payment):
+    player = draft_borrower(game)
+    rules.prompt(game, 'Review loan', [
+        ['Accept loan', ['economy_bank_fund', key, card, rounds, payment]],
+        ['Back', ['economy_bank_terms', key, card]],
+    ], 'Skip the next payday before repayments start.', actor=player)
+    attach_summary(game, [10, rounds * payment - 10, rounds])
+    game['prompt']['collateral'] = f'{rules.project_name(key)} · {rules.card_label(game, card)}'
+
+
+def start_bill(game, player, amount, reason, stars):
+    if game['players'][player].get('left'):
+        return
+    game['life_bill'] = dict(player=player, amount=amount, reason=reason, stars=stars, asked=[], offers=[])
+    bill_options(game)
+
+
+def bill_options(game):
+    bill = game['life_bill']
+    player, amount = bill['player'], bill['amount']
+    if game['players'][player]['coins'] >= amount:
+        pay(game, player, BANK, amount, bill['reason'])
+        for key, card in bill['stars']:
+            star_finances.record(game, find_slot(game, dict(key=key, card=card)),
+                                 'Repairs', -Fraction(amount, len(bill['stars'])), bill['reason'], owner=player)
+        del game['life_bill']
+        return
+    options = bank_choices(game, player)
+    options.extend([label, option] for label, option in loan_choices(game, player)
+                   if option[1] not in bill['asked'])
+    if available_stars(game, player) and any(p != player and game['players'][p]['coins'] > 0
+                                            for p in rules.active_players(game)):
+        if sale_options(game):
+            options.append(['Offer to sell a star', ['economy_bill_sale']])
+    options.append(['Leave the table', ['economy_bill_leave']])
+    rules.prompt(game, 'Life Event bill', options, bill['reason'], actor=player)
+    game['prompt']['bill_summary'] = dict(due=amount, cash=game['players'][player]['coins'])
+
+
+def sale_options(game):
+    bill = game['life_bill']
+    player = bill['player']
+    return [[f'{rules.project_name(key)} · {rules.card_label(game, card)} · {rules.name(game, buyer)}',
+             ['economy_bill_price', key, card, buyer]]
+            for key, card in available_stars(game, player)
+            for buyer in rules.active_players(game)
+            if buyer != player and game['players'][buyer]['coins'] > 0 and [card, buyer] not in bill['offers']]
+
+
+def bill_price(game, key, card, buyer):
+    rules.prompt(game, 'Set a sale price', [
+        ['Send offer', ['economy_bill_offer', key, card, buyer]], ['Cancel', ['economy_finance_back']],
+    ], f'{rules.project_name(key)} · {rules.card_label(game, card)} · {rules.name(game, buyer)}',
+        actor=draft_borrower(game))
+    game['prompt']['price'] = dict(minimum=1, maximum=game['players'][buyer]['coins'])
 
 
 def lending_limit(game, lender):
@@ -142,11 +237,16 @@ def review_request(game, lender, principal, *plan_terms):
     rules.prompt(game, 'Review loan', options, detail, actor=borrower)
     rounds, payment = plan_terms
     attach_summary(game, [principal, rounds * payment - principal, rounds])
+    if lender == BANK:
+        game['prompt']['collateral'] = rules.project_name(game['financing']['key'])
+        game['prompt']['construction_collateral'] = True
 
 
 def return_to_options(game):
     if game.get('financing'):
         finance_next(game)
+    elif game.get('life_bill'):
+        bill_options(game)
     else:
         rules.trade_prompt(game)
 
@@ -156,7 +256,9 @@ def draft_peer(game, lender, original=None):
     actor = lender if original else borrower
     maximum = lending_limit(game, lender)
     plan = game.get('financing')
-    shortfall = 1 if not plan else max(1, plan['charges'][plan['index']][1] - cash_after_offers(game, borrower))
+    bill = game.get('life_bill')
+    shortfall = max(1, bill['amount'] - game['players'][borrower]['coins']) if bill else (
+        1 if not plan else max(1, plan['charges'][plan['index']][1] - cash_after_offers(game, borrower)))
     values = original or [min(maximum, shortfall), 1, 3]
     back = ['economy_peer_response', lender, original, False] if original else ['economy_finance_back']
     rules.prompt(game, f'{rules.name(game, actor)}, set the loan terms', [
@@ -230,7 +332,7 @@ def agree(game, lender, principal, rounds, payment):
     fund(game, lender, principal, rounds * payment - principal, rounds)
 
 
-def fund(game, lender, principal, fee, rounds):
+def fund(game, lender, principal, fee, rounds, collateral=None):
     borrower = draft_borrower(game)
     total = principal + fee
     loan = dict(borrower=borrower, lender=lender, principal=principal, fee=fee,
@@ -238,15 +340,28 @@ def fund(game, lender, principal, fee, rounds):
     if lender != BANK:
         rules.require(1 <= principal <= lending_limit(game, lender), 'You do not have enough coins.')
     if not game.get('financing'):
-        rules.spend(game, 'trade')
+        if collateral:
+            key, card = collateral
+            rules.require((key, card) in available_stars(game, borrower))
+            loan.update(key=key, collateral=[card])
+        if not game.get('life_bill'):
+            rules.spend(game, 'trade')
         game.setdefault('loans', []).append(loan)
-        entry = pay(game, lender, borrower, principal, 'a player loan')
+        entry = pay(game, lender, borrower, principal, 'a bank loan' if lender == BANK else 'a player loan')
+        if game.get('life_bill'):
+            bill_options(game)
+            return
         game.setdefault('payment_notices', []).append([borrower, entry])
-        notice(game, lender, entry)
+        if lender != BANK:
+            notice(game, lender, entry)
         return
     plan = game['financing']
     player, cost, _ = plan['charges'][plan['index']]
-    plan['loans'].append(dict(loan, key=plan['key']))
+    loan['key'] = plan['key']
+    if lender == BANK:
+        loan['collateral'] = [card for _, card in plan['placements'] if card in rules.hand(game, borrower)]
+        loan['construction'] = True
+    plan['loans'].append(loan)
     if cash_after_offers(game, player) >= cost:
         plan['index'] += 1
     finance_next(game)
@@ -254,6 +369,19 @@ def fund(game, lender, principal, fee, rounds):
 
 def find_slot(game, loan):
     return next(slot for slot in game['projects'][loan['key']] if slot['card'] == loan['card'])
+
+
+def lot_slots(game, lot):
+    cards = lot.get('cards', [lot['card']])
+    return [slot for slot in game['projects'][lot['key']] if slot['card'] in cards]
+
+
+def bank_collateral(game, loan):
+    if loan['lender'] != BANK or not loan.get('key'):
+        return []
+    slots = game['projects'].get(loan['key'], [])
+    return [slot for slot in slots if slot and slot['owner'] == loan['borrower']
+            and ('collateral' not in loan or slot['card'] in loan['collateral'])]
 
 
 def balances(game, player):
@@ -295,6 +423,11 @@ def next_payment(game):
             options.insert(0, ['Ask for an extension', ['economy_extension']])
         rules.prompt(game, f'{rules.name(game, borrower)}, you owe {amount} coins',
                      options, f'{rules.name(game, lender)} · Extensions used: {used} of 3', actor=borrower)
+        game['prompt']['missed_payment'] = dict(
+            due=amount, remaining=loan['remaining'],
+            paid=loan.get('principal', 0) + loan.get('fee', loan['remaining'] - loan.get('principal', 0)) - loan['remaining'],
+            extensions=3 - used, stars=len(bank_collateral(game, loan)), bank=lender == BANK,
+            project=rules.project_name(loan['key']) if loan.get('key') else None)
     return True
 
 
@@ -338,9 +471,28 @@ def extend(game, extra):
 def default(game, key=None):
     loan = due_loan(game)
     borrower, lender = loan['borrower'], loan['lender']
-    available = {key: sorted((slot for slot in slots if slot and slot['owner'] == borrower),
+    if lender == BANK and loan.get('key'):
+        slots = bank_collateral(game, loan)
+        if not slots:
+            leave_table(game, borrower)
+            return
+        for slot in slots:
+            star_finances.transfer(game, slot, BANK, 'Loan settlement')
+        game['loans'].remove(loan)
+        game['players'][borrower].setdefault('failed_risks', []).append(loan['key'])
+        cards = [slot['card'] for slot in slots]
+        game.setdefault('bank_stars', []).append(dict(
+            key=loan['key'], card=cards[0], cards=cards, borrower=borrower,
+            due_turn=game['turn'] + 1, minimum=loan['remaining'] + 2))
+        entry = f'Bank took {len(cards)} ★ in {rules.project_name(loan["key"])}. The loan is closed.'
+        rules.log(game, entry, 'stars')
+        notice(game, borrower, entry)
+        return
+    available = {key: sorted((slot for slot in slots if slot and slot['owner'] == borrower
+                             and not pledged(game, slot['card'])),
                              key=lambda slot: game['cards'][slot['card']]['pile'] != rules.GENERAL)
                  for key, slots in game['projects'].items() if all(slots) and borrower in rules.owners(slots)}
+    available = {key: slots for key, slots in available.items() if slots}
     if not available:
         leave_table(game, borrower)
         return
@@ -370,7 +522,7 @@ def leave_table(game, borrower):
     person['left'] = True
     while person['hand']:
         rules.return_card(game, person['hand'].pop())
-    game['loans'] = [loan for loan in game['loans'] if loan['borrower'] != borrower]
+    game['loans'] = [loan for loan in game.get('loans', []) if loan['borrower'] != borrower]
     for loan in game['loans']:
         if loan['lender'] == borrower:
             loan['lender'] = BANK
@@ -387,28 +539,51 @@ def leave_table(game, borrower):
     notice(game, borrower, entry)
 
 
+def auction_due(game, lot):
+    if 'due_turn' in lot:
+        return lot['due_turn'] <= game['turn']
+    return lot['due'] <= game['round']
+
+
+def settle_auction(game, buyer, amount):
+    star = game.pop('auction')['star']
+    game['bank_stars'].remove(star)
+    if buyer is None:
+        rules.log(game, 'Nobody bought the collateral. The bank keeps it.', 'stars')
+        return
+    slots = lot_slots(game, star)
+    entry = pay(game, buyer, BANK, amount, f'bank collateral in {rules.project_name(star["key"])}')
+    for slot in slots:
+        star_finances.transfer(game, slot, buyer, 'Bank auction', price=Fraction(amount, len(slots)))
+    notice(game, buyer, entry)
+
+
 def auction_next(game):
     auction = game.get('auction')
     if auction is None:
-        star = next((star for star in game.get('bank_stars', []) if star['due'] <= game['round']), None)
+        star = next((star for star in game.get('bank_stars', []) if auction_due(game, star)), None)
         if star is None:
             return
         count = len(game['players'])
-        bidders = sorted(rules.active_players(game),
+        bidders = sorted((p for p in rules.active_players(game) if p != star['borrower']),
                          key=lambda p: (p - star['borrower'] - 1) % count)
-        auction = game['auction'] = dict(star=star, bidders=bidders, amount=0, leader=None, index=0)
+        priority = [p for p in bidders if p in rules.owners(game['projects'][star['key']])]
+        auction = game['auction'] = dict(star=star, bidders=bidders, priority=priority,
+                                         amount=star.get('minimum', 1) - 1, leader=None, index=0)
+    if auction.get('priority'):
+        bidder = auction['priority'][0]
+        amount = auction['star'].get('minimum', 1)
+        options = [['Pass', ['economy_priority_pass']]]
+        if game['players'][bidder]['coins'] >= amount:
+            options.insert(0, [f'Buy for {amount} coins', ['economy_priority_buy', amount]])
+        rules.prompt(game, 'Co-owner first choice', options,
+                     rules.project_name(auction['star']['key']), actor=bidder)
+        game['prompt']['auction_summary'] = dict(stars=len(lot_slots(game, auction['star'])), minimum=amount)
+        return
     candidates = auction['bidders']
     leader = auction['leader']
     if not candidates or candidates == [leader]:
-        star = auction['star']
-        del game['auction']
-        if leader is None:
-            next(item for item in game['bank_stars'] if item['card'] == star['card'])['due'] = game['round'] + 1
-        else:
-            entry = pay(game, leader, BANK, auction['amount'], f'a star in {rules.project_name(star["key"])}')
-            star_finances.transfer(game, find_slot(game, star), leader, 'Bank auction', price=auction['amount'])
-            game['bank_stars'] = [item for item in game['bank_stars'] if item['card'] != star['card']]
-            notice(game, leader, entry)
+        settle_auction(game, leader, auction['amount'])
         return
     index = auction['index'] % len(candidates)
     if candidates[index] == leader:
@@ -421,14 +596,15 @@ def auction_next(game):
     if maximum >= minimum:
         options.insert(0, ['Place bid', ['economy_bid']])
     best = f'Highest bid: {auction["amount"]} coins' if leader is not None else 'No bids yet'
-    rules.prompt(game, f'{rules.name(game, bidder)}, bid for a bank star', options,
+    rules.prompt(game, f'{rules.name(game, bidder)}, bid on the collateral', options,
                  f'{rules.project_name(auction["star"]["key"])} · {best}', actor=bidder)
+    game['prompt']['auction_summary'] = dict(stars=len(lot_slots(game, auction['star'])), minimum=minimum)
     if maximum >= minimum:
         game['prompt']['price'] = dict(minimum=minimum, maximum=maximum)
 
 
 def advance(game):
-    if not game.get('real_world_costs') or game['prompt'] or game['phase'] == 'finished':
+    if game['prompt'] or game['phase'] == 'finished':
         return
     if game.get('payment_notices'):
         notice(game, *game['payment_notices'].pop(0))
@@ -437,14 +613,63 @@ def advance(game):
         return
     if not game.get('auction') and next_payment(game):
         return
-    while game.get('auction') or any(star['due'] <= game['round'] for star in game.get('bank_stars', [])):
+    while game.get('auction') or any(auction_due(game, star) for star in game.get('bank_stars', [])):
         auction_next(game)
         if game['prompt']:
             break
 
 
 def apply(game, action, args, price, loan_terms=None):
-    if action == 'economy_cancel':
+    if action == 'economy_bank_collateral':
+        select_collateral(game)
+    elif action == 'economy_bank_terms':
+        bank_terms(game, *args)
+    elif action == 'economy_bank_contract':
+        bank_contract(game, *args)
+    elif action == 'economy_bank_fund':
+        key, card, rounds, payment = args
+        fund(game, BANK, 10, rounds * payment - 10, rounds, (key, card))
+    elif action == 'economy_bill_sale':
+        rules.prompt(game, 'Choose a star and a buyer', sale_options(game) +
+                     [['Back', ['economy_finance_back']]], actor=draft_borrower(game))
+    elif action == 'economy_bill_price':
+        bill_price(game, *args)
+    elif action == 'economy_bill_offer':
+        key, card, buyer = args
+        bill = game['life_bill']
+        rules.require(price is not None and 1 <= price <= game['players'][buyer]['coins'])
+        bill['offers'].append([card, buyer])
+        seller = bill['player']
+        rules.prompt(game, 'Buy this star?', [
+            ['Accept', ['economy_bill_buy', key, card, buyer, price]],
+            ['Decline', ['economy_finance_back']],
+        ], f'{rules.project_name(key)} · {rules.card_label(game, card)} · {rules.name(game, seller)}',
+            actor=buyer)
+        game['prompt']['auction_summary'] = dict(stars=1, minimum=price)
+    elif action == 'economy_bill_buy':
+        key, card, buyer, amount = args
+        seller = draft_borrower(game)
+        rules.require((key, card) in available_stars(game, seller))
+        pay(game, buyer, seller, amount, f'a star in {rules.project_name(key)}')
+        star_finances.transfer(game, find_slot(game, dict(key=key, card=card)), buyer, 'Star purchase', price=amount)
+        bill_options(game)
+    elif action == 'economy_bill_leave':
+        rules.prompt(game, 'Leave the table?', [
+            ['Leave the table', ['economy_bill_leave_confirm']], ['Back', ['economy_finance_back']],
+        ], 'You will still appear in the results.', actor=draft_borrower(game))
+    elif action == 'economy_bill_leave_confirm':
+        bill = game.pop('life_bill')
+        player = bill['player']
+        balance = game['players'][player]['coins']
+        if balance:
+            pay(game, player, BANK, balance, bill['reason'])
+        leave_table(game, player)
+    elif action == 'economy_priority_buy':
+        settle_auction(game, game['auction']['priority'][0], args[0])
+    elif action == 'economy_priority_pass':
+        bidder = game['auction']['priority'].pop(0)
+        game['auction']['bidders'].remove(bidder)
+    elif action == 'economy_cancel':
         game.pop('financing')
     elif action == 'economy_cash':
         game['financing']['index'] += 1
@@ -472,6 +697,8 @@ def apply(game, action, args, price, loan_terms=None):
         else:
             if game.get('financing'):
                 game['financing']['asked'].append([borrower, lender])
+            if game.get('life_bill'):
+                game['life_bill']['asked'].append(lender)
             rules.record_initial_offer(game, borrower)
         peer_response(game, lender, values, counter)
     elif action == 'economy_peer_response':

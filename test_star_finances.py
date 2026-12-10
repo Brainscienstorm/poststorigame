@@ -16,19 +16,20 @@ class StarStatementTests(TestCase):
         state = bank_loan()
         slots = state['projects']['Bakery|1']
         rules.pay_players(state)
-        state['players'][0]['coins'] = 1
-        rules.start_event(state, 'repair_bakery')
+        state['players'][0]['coins'] = 4
+        rules.start_event(state, 'minor_maintenance')
+        rules.advance(state)
         self.assertEqual(state['players'][0]['coins'], 0)
         result = star_finances.project_view(state, slots)
         share = result['shares'][0]
-        self.assertEqual((share['costs'], share['gains'], share['net'], share['rate']), (13, 6, -7, 6))
+        self.assertEqual((share['costs'], share['gains'], share['net'], share['rate']), (16, 6, -10, 6))
         by_category = result['stars'][2]['current']['expenses']
         self.assertEqual(by_category, {'Building cost': Fraction(-5, 2),
-                                      'Share of loan fee': Fraction(-1, 2), 'Repairs': Fraction(-1, 4)})
+                                      'Share of loan fee': Fraction(-1, 2), 'Repairs': Fraction(-1)})
         state.update(tax_season=True, active=0)
         state['players'][0]['coins'] = 60
         rules.collect_tax(state)
-        self.assertEqual(star_finances.project_view(state, slots)['shares'][0]['costs'], 13)
+        self.assertEqual(star_finances.project_view(state, slots)['shares'][0]['costs'], 16)
 
     def test_sale_offer_names_exact_star_and_keeps_previous_owners_history(self):
         state = game()

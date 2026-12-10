@@ -183,21 +183,25 @@ class EconomyTests(unittest.TestCase):
         state = bank_loan(3)
         state['players'][1]['coins'] = 9
         state['players'][2]['coins'] = 8
+        due(state, 4)
+        due(state, 4)
         due(state, 0)
         choose(state, 'economy_default')
         collateral = state['bank_stars'][0]
-        self.assertEqual(economy.find_slot(state, collateral)['owner'], economy.BANK)
+        self.assertEqual(collateral['minimum'], 6)
+        self.assertEqual(len(economy.lot_slots(state, collateral)), 4)
+        self.assertTrue(all(slot['owner'] == economy.BANK for slot in economy.lot_slots(state, collateral)))
         choose(state, 'skip')
+        self.assertIsNone(state['prompt'])
+        state['turn'] += 1
+        economy.advance(state)
         self.assertEqual(state['prompt']['actor'], 1)
-        choose(state, 'economy_bid', price=2)
+        choose(state, 'economy_bid', price=6)
         self.assertEqual(state['prompt']['actor'], 2)
-        choose(state, 'economy_bid', price=4)
-        self.assertEqual(state['prompt']['actor'], 0)
+        choose(state, 'economy_bid', price=7)
         choose(state, 'economy_pass_bid')
-        self.assertEqual(state['prompt']['actor'], 1)
-        choose(state, 'economy_pass_bid')
-        self.assertEqual(economy.find_slot(state, collateral)['owner'], 2)
-        self.assertEqual([p['coins'] for p in state['players']], [0, 9, 4])
+        self.assertTrue(all(slot['owner'] == 2 for slot in economy.lot_slots(state, collateral)))
+        self.assertEqual([p['coins'] for p in state['players']], [0, 9, 1])
         self.assertFalse(state['bank_stars'])
         rules.validate(state)
 
@@ -227,6 +231,51 @@ class EconomyTests(unittest.TestCase):
         self.assertIn('Best Risk Taker', rules.award_results(state)[0]['awards'])
         choose(state, 'skip')
         self.assertIsNone(state['prompt'])
+        rules.validate(state)
+
+    def test_city_tax_bank_loan_pledges_one_star_and_coowner_can_buy_first(self):
+        state = game()
+        shared(state, done=True)
+        state['players'][1]['coins'] = 15
+        rules.start_event(state, 'city_tax')
+        rules.advance(state)
+        self.assertEqual(state['prompt']['bill_summary'], {'due': 10, 'cash': 0})
+        choose(state, 'economy_bank_collateral')
+        choose(state, 'economy_bank_terms')
+        choose(state, 'economy_bank_contract')
+        choose(state, 'economy_bank_fund')
+        self.assertEqual(state['players'][0]['coins'], 0)
+        card, = state['loans'][0]['collateral']
+        self.assertTrue(economy.pledged(state, card))
+        choose(state, 'skip')
+        due(state, 4)
+        due(state, 4)
+        due(state, 0)
+        choose(state, 'economy_default')
+        choose(state, 'skip')
+        state['turn'] += 1
+        economy.advance(state)
+        self.assertEqual(state['prompt']['actor'], 1)
+        self.assertEqual(state['prompt']['auction_summary'], {'stars': 1, 'minimum': 6})
+        choose(state, 'economy_priority_buy')
+        self.assertEqual(state['players'][1]['coins'], 9)
+        self.assertEqual([slot['owner'] for slot in state['projects']['Bakery|1']].count(0), 1)
+        rules.validate(state)
+
+    def test_bill_can_be_paid_by_selling_a_star_to_another_player(self):
+        state = game()
+        shared(state, done=True)
+        state['players'][1]['coins'] = 10
+        rules.start_event(state, 'city_tax')
+        rules.advance(state)
+        choose(state, 'economy_bill_sale')
+        choose(state, 'economy_bill_price')
+        choose(state, 'economy_bill_offer', price=10)
+        self.assertEqual(state['prompt']['actor'], 1)
+        choose(state, 'economy_bill_buy')
+        self.assertEqual([p['coins'] for p in state['players']], [0, 0])
+        self.assertNotIn('life_bill', state)
+        self.assertFalse(state.get('loans'))
         rules.validate(state)
 
     def test_full_repayment_records_a_financed_project_for_the_trophy(self):

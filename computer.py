@@ -67,9 +67,8 @@ def forecast_asset_income(game, player, key, rate, rounds, difficulty):
     if difficulty == 3:
         event_squares = sum(rules.board_square(game, i) == 'Life Event Card' for i in range(len(rules.BOARD)))
         draws_per_round = len(rules.active_players(game)) * event_squares / len(rules.BOARD)
-        field = key.split('|')[0]
-        repairs = sum(event in rules.REPAIR_EVENTS and rules.REPAIR_EVENTS[event][0] == field for event in rules.EVENTS)
-        income -= rounds * draws_per_round * repairs / len(rules.EVENTS)
+        # Industry gains and expenses offset one another on average.
+        income -= rounds * draws_per_round / len(rules.EVENTS)
         if len(rules.owners(game['projects'].get(key, []))) > 1:
             transfers = sum(event in ('mine', 'yours') for event in rules.EVENTS)
             exposure = rounds * draws_per_round * transfers / len(rules.EVENTS)
@@ -370,6 +369,19 @@ def option_score(game, player, option, difficulty):
 
 def economy_score(game, player, action, args, style):
     profile = goal(game, player)
+    if action == 'economy_bank_collateral':
+        return 5 if game.get('life_bill') else -50
+    if action in ('economy_bank_terms', 'economy_bank_fund'):
+        return 5
+    if action == 'economy_bank_contract':
+        return 7 - args[-1] * .2 - (args[-2] * args[-1] - 10) * .25
+    if action in ('economy_bill_sale', 'economy_bill_price', 'economy_bill_offer'):
+        return 4
+    if action == 'economy_bill_buy':
+        key, card, _, amount = args
+        return star_buy_value(game, player, [key, card], game['players'][player]['computer']) - amount
+    if action in ('economy_bill_leave', 'economy_bill_leave_confirm'):
+        return -5
     if action == 'economy_cash':
         return 10
     if action in ('economy_agree', 'economy_bank_review'):
@@ -381,6 +393,8 @@ def economy_score(game, player, action, args, style):
             return 8 - (rounds * payment - principal) * fee_weight - max(0, payment - cushion) * 3
         return 7 - (rounds * payment - principal) * .8
     if action == 'economy_peer':
+        if game.get('life_bill'):
+            return 6
         if not game.get('financing'):
             return -50
         shortfall, income = construction_finances(game, player)
@@ -388,7 +402,7 @@ def economy_score(game, player, action, args, style):
             return -20
         return 8 - shortfall * .18 - style - max(0, 2 - income)
     if action in ('economy_send_peer', 'economy_peer_send', 'economy_peer_review'):
-        if not game.get('financing') and player == economy.draft_borrower(game):
+        if not (game.get('financing') or game.get('life_bill')) and player == economy.draft_borrower(game):
             return -120
         return 5
     if action == 'economy_peer_agree':
@@ -397,6 +411,8 @@ def economy_score(game, player, action, args, style):
             spare = game['players'][player]['coins'] - amount
             reserve = cash_reserve(game, player, game['players'][player]['computer'])
             return 5 + fee - rounds * .25 - style * .5 - 2 * max(0, reserve - spare)
+        if game.get('life_bill'):
+            return 6 - fee * .5
         if not game.get('financing'):
             return -25
         shortfall, income = construction_finances(game, player)
@@ -421,15 +437,16 @@ def economy_score(game, player, action, args, style):
         return 6 - (args[0] if args else 0) - max(0, style)
     if action == 'economy_extension_offer':
         return 2 + style + args[0] * .1
-    if action == 'economy_bid':
+    if action in ('economy_bid', 'economy_priority_buy'):
         auction = game['auction']
-        card = auction['star']['card']
         difficulty = game['players'][player]['computer']
-        value = star_buy_value(game, player, [auction['star']['key'], card], difficulty)
-        amount = auction['amount'] + 1
+        key = auction['star']['key']
+        value = sum(star_buy_value(game, player, [key, slot['card']], difficulty)
+                    for slot in economy.lot_slots(game, auction['star']))
+        amount = args[0] if args else auction['amount'] + 1
         reserve = cash_reserve(game, player, difficulty)
         return value - amount - max(0, amount + reserve - game['players'][player]['coins'])
-    if action in ('economy_pass_bid', 'economy_finance_back'):
+    if action in ('economy_pass_bid', 'economy_priority_pass', 'economy_finance_back'):
         return .5
     return -20
 
@@ -465,6 +482,12 @@ def computer_move(game):
         price = None
         if option[0] == 'economy_bid':
             price = pending['price']['minimum']
+        elif option[0] == 'economy_bill_offer':
+            key, card, buyer = option[1:]
+            bill = game['life_bill']
+            shortage = bill['amount'] - game['players'][player]['coins']
+            estimate = round(star_buy_value(game, buyer, [key, card], difficulty))
+            price = min(pending['price']['maximum'], max(1, min(shortage, estimate)))
         elif pending.get('price') and option[0] in ('send_purchase', 'send_counter_price', 'send_buyout_quote', 'send_buyer_counter'):
             price = choose_price(game, option, difficulty)
         move = dict(move, action='choose', index=index, label=label, price=price)
