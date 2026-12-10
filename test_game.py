@@ -112,14 +112,22 @@ class RulesTests(unittest.TestCase):
         r.command(g, 'pass')
         self.assertEqual(g['active'], 1)
 
-    def test_tax_season_is_progressive_and_applies_before_payday(self):
+    def test_tax_season_applies_to_every_player_on_tenth_turn_only(self):
         for enabled in (False, True):
-            g = game(1)
+            g = game(2)
             clear_hands(g)
-            g.update(tax_season=enabled, phase='actions', actions=2, first=0)
+            g.update(tax_season=enabled, phase='actions', actions=2, first=0, turn=9)
             g['players'][0]['coins'] = 60
+            g['players'][1]['coins'] = 25
             r.command(g, 'pass')
-            self.assertEqual(g['players'][0]['coins'], 55 if enabled else 61)
+            self.assertEqual([p['coins'] for p in g['players']], [60, 25])
+            g.update(phase='actions', actions=2)
+            r.command(g, 'pass')
+            self.assertEqual([p['coins'] for p in g['players']], [55, 25] if enabled else [61, 26])
+            if enabled:
+                self.assertEqual([row['amount'] for row in g['prompt']['tax_rows']], [6, 1])
+                choose(g, 'skip')
+                self.assertIsNone(g['prompt'])
 
     def test_repairs_charge_current_owners_only_and_never_create_debt(self):
         g = game()
@@ -739,14 +747,14 @@ class BrowserRouteTests(unittest.TestCase):
             self.assertNotIn('/static/guides/poststori-fr.pdf', english)
             self.assertIn('About Tax Season', english)
             self.assertIn('About Trophy Mode', english)
-            self.assertIn('Suggested for ages 12 and up.', english)
+            self.assertIn('See all the ways each player did well', english)
             french = client.get('/language/fr', follow_redirects=True).get_data(as_text=True)
             self.assertIn('<html lang="fr">', french)
             self.assertIn('Partie courte', french)
             self.assertIn('/static/guides/poststori-fr.pdf', french)
             self.assertNotIn('/static/guides/poststori-en.pdf', french)
             self.assertIn('À propos de la saison des impôts', french)
-            self.assertIn('Conseillé à partir de 12 ans.', french)
+            self.assertIn('Voyez dans quels domaines chacun s’est distingué', french)
             self.assertNotIn('Short Game', french)
             token = search(r'name="token" value="([^"]+)"', french)[1]
             response = client.post('/start', data={'token': token, 'count': 1, 'name0': 'Élie',

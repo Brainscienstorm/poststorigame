@@ -575,11 +575,15 @@ def finish_if_complete(game):
     target = projects_per_industry(game)
     finished = Counter(key.split('|')[0] for key, slots in game['projects'].items() if all(slots))
     if all(finished[field] >= target for field in game['fields']):
-        if game['phase'] == 'actions':
-            collect_tax(game)
-        game['phase'] = 'finished'
-        game['finished_at'] = time()
-        log(game, 'All required projects are finished!', 'stars')
+        if game['phase'] == 'actions' and tax_due(game):
+            show_tax_card(game, collect_tax(game), 'finish_after_tax')
+        else:
+            finish_game(game)
+
+
+def finish_game(game):
+    game.update(phase='finished', finished_at=time())
+    log(game, 'All required projects are finished!', 'stars')
 
 
 DEAL_ACTIONS = {
@@ -813,13 +817,26 @@ def tax_on_coins(coins):
 
 def collect_tax(game):
     if not game.get('tax_season'):
-        return
-    person = game['players'][game['active']]
-    coins = person['coins']
-    tax = tax_on_coins(coins)
-    if tax:
-        person['coins'] -= tax
-        log(game, f'{person["name"]} paid {tax} coins in taxes.')
+        return []
+    rows = []
+    for person in game['players']:
+        amount = 0 if person.get('left') else tax_on_coins(person['coins'])
+        person['coins'] -= amount
+        rows.append({'name': person['name'], 'amount': amount})
+        if amount:
+            log(game, f'{person["name"]} paid {amount} coins in taxes.')
+    return rows
+
+
+def tax_due(game):
+    return game.get('tax_season') and game['turn'] % 10 == 0
+
+
+def show_tax_card(game, rows, next_action='skip'):
+    actor = next((p for p in order(game, active_players(game)) if not game['players'][p].get('computer')),
+                 game['active'])
+    prompt(game, 'Tax Season', [['Continue', [next_action]]], actor=actor)
+    game['prompt']['tax_rows'] = rows
 
 
 def end_early(game):
@@ -839,7 +856,9 @@ def apply_option(game, option, price=None, loan_terms=None):
     action, *args = option
     if action == 'skip':
         return
-    if action == 'buyout_back':
+    if action == 'finish_after_tax':
+        finish_game(game)
+    elif action == 'buyout_back':
         trade_prompt(game)
     elif action.startswith('economy_'):
         economy.apply(game, action, args, price, loan_terms)
@@ -1181,7 +1200,8 @@ def advance_turn_if_needed(game):
             if no_moves:
                 game['metrics']['no_moves'] = game['metrics'].get('no_moves', 0) + 1
             next_player = next_seat(game, game['active'])
-            collect_tax(game)
+            if tax_due(game):
+                show_tax_card(game, collect_tax(game))
             if next_player == game['first']:
                 pay_players(game)
             game.update(active=next_player, turn=game['turn'] + 1,

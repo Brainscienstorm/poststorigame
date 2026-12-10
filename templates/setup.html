@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 {% block content %}
-{% if not error %}{{ poststori_transition(choose_language_first=not language_chosen) }}{% endif %}
+{% if not error %}
+  {{ poststori_transition(choose_language_first=true) }}
+  {{ poststori_transition() }}
+{% endif %}
 <main class="setup">
   <nav class="language-picker" aria-label="{{ tr('Choose your language') }}">
     <a href="{{ url_for('choose_language', language='en') }}" lang="en" aria-label="English"{% if language == 'en' %} aria-current="true"{% endif %}><span class="flag flag-en" aria-hidden="true"></span> EN</a>
@@ -88,8 +91,8 @@
     </fieldset>
     <fieldset class="game-length trophy-mode-picker">
       <legend>{{ tr('Trophy Mode') }}</legend>
-      <label><input type="radio" name="trophy_mode" value="celebration" {% if form.get('trophy_mode','celebration') != 'competitive' %}checked{% endif %}> <strong>{{ tr('Celebration') }}</strong><span>{{ tr('At most one trophy per player') }}</span></label>
-      <label><input type="radio" name="trophy_mode" value="competitive" {% if form.get('trophy_mode') == 'competitive' %}checked{% endif %}> <strong>{{ tr('Competitive') }}</strong><span>{{ tr('All earned trophies and rankings') }}</span></label>
+      <label><input type="radio" name="trophy_mode" value="celebration" {% if form.get('trophy_mode','celebration') != 'competitive' %}checked{% endif %}> <strong>{{ tr('Celebration') }}</strong><span>{{ tr('A moment to celebrate what each player did well') }}</span></label>
+      <label><input type="radio" name="trophy_mode" value="competitive" {% if form.get('trophy_mode') == 'competitive' %}checked{% endif %}> <strong>{{ tr('Competitive') }}</strong><span>{{ tr('See all the ways each player did well') }}</span></label>
       <details class="setup-info">
         <summary aria-label="{{ tr('About Trophy Mode') }}">i</summary>
         <div class="setup-info-text">
@@ -105,7 +108,7 @@
       <details class="setup-info">
         <summary aria-label="{{ tr('About Tax Season') }}">i</summary>
         <div class="setup-info-text">
-          <p>{{ tr('When on, players with enough coins pay tax at the end of their turn. The first 10 coins are tax-free, and higher amounts have higher rates.') }}</p>
+          <p>{{ tr('Every 10 player turns, Tax Season collects coins from everyone who owes tax.') }} {{ tr('One card shows what each player paid. The first 10 coins in your balance are tax-free.') }}</p>
           <p>{{ tr('Example: If you have 60 coins, you pay 6 and keep 54. When off, there is no tax.') }}</p>
         </div>
       </details>

@@ -151,7 +151,8 @@ def create_app(save_path=None, developer=False):
     def choose_language(language):
         if language not in LANGUAGES:
             abort(404)
-        response = redirect(url_for('home'), code=303)
+        response = redirect(url_for('home', welcome=1) if request.args.get('welcome') == '1'
+                            else url_for('home'), code=303)
         response.set_cookie('poststori_language', language, max_age=365 * 24 * 60 * 60,
                             httponly=True, samesite='Lax')
         return response

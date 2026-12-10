@@ -1,26 +1,38 @@
 const transition = document.querySelector("[data-poststori-transition]");
+const languagePicker = document.querySelector("[data-poststori-language]");
 const activityKey = "poststori:last-active";
 const now = Date.now();
 const stage = transition?.dataset.poststoriTransition;
+const url = new URL(window.location.href);
+const justChoseLanguage = url.searchParams.get("welcome") === "1";
 let welcomeDue = true;
 
 try {
     const lastActive = Number(window.sessionStorage.getItem(activityKey));
     welcomeDue = !lastActive || now - lastActive > 10 * 60 * 1000;
-    if (stage === "language") {
-        window.sessionStorage.removeItem(activityKey);
-    } else {
-        window.sessionStorage.setItem(activityKey, String(now));
-    }
 } catch {
     // The welcome still works when the browser blocks session storage.
 }
 
-if (stage === "language" && typeof transition.showModal === "function") {
-    transition.addEventListener("cancel", (event) => event.preventDefault());
-    transition.showModal();
+const askForLanguage = languagePicker && !justChoseLanguage
+    && (welcomeDue || languagePicker.dataset.languageSaved === "no");
+if (!askForLanguage) {
+    try {
+        window.sessionStorage.setItem(activityKey, String(now));
+    } catch {
+        // The welcome still works when the browser blocks session storage.
+    }
+}
+if (justChoseLanguage) {
+    url.searchParams.delete("welcome");
+    window.history.replaceState(window.history.state, "", url);
+}
+
+if (askForLanguage && typeof languagePicker.showModal === "function") {
+    languagePicker.addEventListener("cancel", (event) => event.preventDefault());
+    languagePicker.showModal();
 } else if (transition && typeof transition.showModal === "function"
-    && (transition.dataset.poststoriTransition === "results" || welcomeDue)) {
+    && (stage === "results" || justChoseLanguage)) {
     const bar = transition.querySelector(".poststori-progress span");
     const duration = [4000, 4500, 5000][Math.floor(Math.random() * 3)];
     const bursts = 3 + Math.floor(Math.random() * 3);

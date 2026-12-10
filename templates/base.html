@@ -14,12 +14,13 @@
 {% endmacro %}
 {% macro poststori_transition(reveal=false, choose_language_first=false) %}
 {% if choose_language_first %}
-<dialog class="poststori-transition" data-poststori-transition="language" aria-labelledby="transition-title">
+<dialog class="poststori-transition" data-poststori-language
+        data-language-saved="{{ 'yes' if language_chosen else 'no' }}" aria-labelledby="transition-language-title">
   <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
-  <h1 id="transition-title">Choose your language <span lang="fr">· Choisis ta langue</span></h1>
-  <nav class="language-picker" aria-labelledby="transition-title">
-    <a href="{{ url_for('choose_language', language='en') }}" lang="en"><span class="flag flag-en" aria-hidden="true"></span> English</a>
-    <a href="{{ url_for('choose_language', language='fr') }}" lang="fr"><span class="flag flag-fr" aria-hidden="true"></span> Français</a>
+  <h1 id="transition-language-title">Choose your language <span lang="fr">· Choisis ta langue</span></h1>
+  <nav class="language-picker" aria-labelledby="transition-language-title">
+    <a href="{{ url_for('choose_language', language='en', welcome=1) }}" lang="en"><span class="flag flag-en" aria-hidden="true"></span> English</a>
+    <a href="{{ url_for('choose_language', language='fr', welcome=1) }}" lang="fr"><span class="flag flag-fr" aria-hidden="true"></span> Français</a>
   </nav>
 </dialog>
 {% else %}
@@ -41,6 +42,6 @@
 {% endif %}
 {% endmacro %}
 {% block content %}{% endblock %}
-<script defer src="{{ url_for('static', filename='poststori-transition.js') }}"></script>
+<script defer src="{{ url_for('static', filename='poststori-transition.js', v=2) }}"></script>
 </body>
 </html>

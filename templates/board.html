@@ -324,6 +324,14 @@
     {% if g.event %}<p class="event-label">{{ tr("⚡ Life Event Card") }}</p>{% endif %}
     {% if g.prompt.detail %}<p class="prompt-detail">{{ msg(g.prompt.detail) }}</p>{% endif %}
     <h2 id="prompt-title">{{ msg(g.prompt.title) }}</h2>
+    {% if g.prompt.tax_rows %}
+    <p>{{ tr('Every 10 player turns, Tax Season collects coins from everyone who owes tax.') }}</p>
+    <ul class="ownership-list">
+      {% for row in g.prompt.tax_rows %}
+      <li><strong>{{ row.name }}</strong><span>{{ tr('{count} coin collected' if row.amount == 1 else '{count} coins collected', count=row.amount) }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
     {% if learning.prompt %}
     <p class="learning-choice">
       {% if 'buyout_menu' in learning.prompt_actions %}{{ tr('Buy a share to get one star. Buy out an owner to purchase all their stars in one project. You can make one deal per turn.') }}

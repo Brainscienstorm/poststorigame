@@ -10,6 +10,12 @@ FRENCH = dict(line.split('|', 1) for line in """
 The Project Game|Le jeu des projets
 Real-World Costs|Coûts réels
 Finances|Finances
+A moment to celebrate what each player did well|Un moment pour célébrer le point fort de chacun
+See all the ways each player did well|Voyez dans quels domaines chacun s’est distingué
+Every 10 player turns, Tax Season collects coins from everyone who owes tax.|Tous les 10 tours de joueur au total, chacun paie les impôts qu’il doit.
+One card shows what each player paid. The first 10 coins in your balance are tax-free.|Une seule carte montre ce que chacun a payé. Les 10 premières pièces sont exonérées.
+{count} coin collected|{count} pièce prélevée
+{count} coins collected|{count} pièces prélevées
 Buy a share|Acheter une étoile
 Buy out an owner|Racheter les parts d’un joueur
 Make an offer|Faire une offre
