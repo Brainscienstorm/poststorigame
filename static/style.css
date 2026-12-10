@@ -14,6 +14,16 @@ input[type=text],select,input[type=number],input:not([type]){min-width:0;border:
 .welcome img{display:block;width:min(100%,26rem);height:clamp(10rem,26vw,15rem);object-fit:contain;margin:auto}
 .welcome h1{font-size:clamp(2rem,5vw,3rem);line-height:1.05;letter-spacing:-.04em}
 .welcome p{margin-top:.45rem;color:var(--muted)}
+.poststori-transition{width:min(34rem,calc(100% - 2rem));max-height:calc(100% - 2rem);padding:clamp(1.2rem,5vw,2.5rem);border:1px solid #e6c36e;border-radius:1.25rem;text-align:center;background:#fffdf5;color:var(--navy);box-shadow:0 1rem 3rem #17283b40}
+.poststori-transition::backdrop{background:#eef4f0}
+.poststori-transition img{width:min(100%,17rem);display:block;margin:0 auto .6rem;border-radius:.65rem}
+.poststori-transition h1{font-size:clamp(1.5rem,5vw,2.25rem)}
+.poststori-transition p{max-width:42ch;margin:.65rem auto;color:var(--muted)}
+.poststori-transition .language-picker{margin:1rem 0 0}
+.poststori-transition[data-poststori-transition="language"] h1 span{display:block}
+.poststori-progress{height:.55rem;max-width:21rem;margin:1rem auto 0;border-radius:1rem;background:#f0e5c8;overflow:hidden}
+.poststori-progress span{display:block;width:0;height:100%;background:#c98111;border-radius:inherit;transition:width .14s ease-out}
+@media(prefers-reduced-motion:reduce){.poststori-progress span{transition:none}}
 .setup-form{background:#fffefb;border:1px solid var(--line);border-top:0;border-radius:0 0 1.3rem 1.3rem;padding:clamp(1rem,4vw,2rem);box-shadow:0 12px 35px #26493a13}
 fieldset{border:0;margin:0 0 1.25rem;padding:0;min-width:0}
 legend{font-weight:800;margin-bottom:.55rem;font-size:1.12rem}
@@ -48,6 +58,17 @@ legend{font-weight:800;margin-bottom:.55rem;font-size:1.12rem}
 .start-button:disabled{display:var(--waiting)}
 .person:has(.cpu-pick option:not([value=""]):checked) .human-name{display:none}
 .cpu-style{display:none}
+:is(.cpu-profile,.player-title) .cpu-portrait{flex:0 0 2.75rem;width:2.75rem;height:2.75rem;border-radius:.55rem;background:url('computer-portraits.webp') var(--portrait-x) var(--portrait-y)/366% no-repeat}
+.cpu-profile{display:none;align-items:center;gap:.5rem;font-size:.82rem}
+.person:has(option[value="Cindy"]:checked) [data-preset="Cindy"],
+.person:has(option[value="Christian"]:checked) [data-preset="Christian"],
+.person:has(option[value="Ludvig"]:checked) [data-preset="Ludvig"],
+.person:has(option[value="Mark"]:checked) [data-preset="Mark"],
+.person:has(option[value="Mary"]:checked) [data-preset="Mary"],
+.person:has(option[value="Silvia"]:checked) [data-preset="Silvia"],
+.person:has(option[value="Jordan"]:checked) [data-preset="Jordan"],
+.person:has(option[value="Jared"]:checked) [data-preset="Jared"],
+.person:has(option[value="Quinn"]:checked) [data-preset="Quinn"]{display:flex}
 .person:has(.cpu-pick option:not([value=""]):checked) .cpu-style{display:grid;grid-template-columns:1fr 1fr;gap:.15rem;font-size:.78rem;text-align:center}
 .cpu-style-dots{grid-column:1/-1;grid-row:1;display:flex;justify-content:space-between;gap:.22rem}
 .cpu-style-dots input[type="radio"]{appearance:none;display:block;width:1rem;height:1rem;border:2px solid #447d6f;border-radius:50%;margin:.24rem;cursor:pointer}
@@ -223,6 +244,7 @@ summary{cursor:pointer;font-weight:750}
 .player-panel:not(.active){justify-self:stretch;text-align:center}
 .player-title{margin:0;gap:.25rem}
 .player-title .avatar{font-size:clamp(.85rem,2.6vw,1.5rem);padding:.12rem .27rem}
+.player-title .cpu-portrait{flex-basis:clamp(1.55rem,3vw,2.45rem);width:clamp(1.55rem,3vw,2.45rem);height:clamp(1.55rem,3vw,2.45rem);padding:0}
 .player-title h2{font-size:clamp(.65rem,2.3vw,1.08rem);line-height:1.1}
 .player-title span:not(.avatar){font-size:clamp(.59rem,1.7vw,.85rem)}
 .north .player-title,.east .player-title,.west .player-title{justify-content:center}

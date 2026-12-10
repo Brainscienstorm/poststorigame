@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from app import create_app
-from computer import GOALS, PRESETS, computer_move, incoming_skill_value
+from computer import GOALS, PRESETS, computer_move, incoming_skill_value, star_buy_value
 import game as rules
 from test_game import FIELDS, clear_hands, game, give, shared
 
@@ -144,14 +144,16 @@ class ComputerStrategyTests(TestCase):
         slot = next(slot for slot in g['projects'][key] if g['cards'][slot['card']]['pile'] == rules.GENERAL)
         buyer = 1 - slot['owner']
         seller = slot['owner']
-        g['players'][buyer].update(name='Quinn', computer=3, coins=11)
+        g['players'][buyer].update(name='Jared', computer=3, coins=24)
+        item = [key, slot['card']]
+        price = star_buy_value(g, buyer, item, 3) + 1
         g['prompt'] = {'actor': buyer, 'options': [
-            ['Accept', ['purchase_do', buyer, seller, 'star', [key, slot['card']], 9]],
+            ['Accept', ['purchase_do', buyer, seller, 'star', item, price]],
             ['Decline', ['trade_decline', buyer]],
         ]}
-        self.assertEqual(computer_move(g)['label'], 'Accept')
-        g['players'][buyer]['name'] = 'Jared'
         self.assertEqual(computer_move(g)['label'], 'Decline')
+        g['players'][buyer]['name'] = 'Quinn'
+        self.assertEqual(computer_move(g)['label'], 'Accept')
 
     def test_higher_difficulty_recognizes_a_skill_that_unlocks_a_build(self):
         g = game()

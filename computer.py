@@ -16,6 +16,19 @@ GOALS = {
     'Christian': 'net_worth', 'Mark': 'net_worth', 'Quinn': 'net_worth',
     'Ludvig': 'terms', 'Silvia': 'terms', 'Jordan': 'terms',
 }
+DESCRIPTIONS = {
+    'Cindy': 'I like a good deal that leaves me with coins to spare.',
+    'Christian': 'I look for the skill I’m missing so I can build and earn stars.',
+    'Ludvig': 'If I like your offer, I might still ask if you can make it a little better.',
+    'Mark': 'I look for trades that help me build my next project and grow what I own.',
+    'Mary': 'I’ll spend on a good deal, but I keep some coins ready for my next move.',
+    'Silvia': 'I look at what we can each build after a trade and use that to bargain.',
+    'Jordan': 'I figure out how much you need what I have before I name my price.',
+    'Jared': 'I watch what’s coming due and decide when it pays to spend or keep my coins.',
+    'Quinn': 'I look at what everyone owns and what could go wrong before I buy or build.',
+}
+PORTRAITS = {name: ((5, 50, 95)[index % 3], (2, 47, 93)[index // 3])
+             for index, name in enumerate(PRESETS)}
 
 
 def goal(game, player):
@@ -26,13 +39,12 @@ def style_for(game, player):
     return game['players'][player].get('computer_style', 0)
 
 
-def forecast_rounds(game, difficulty):
-    if difficulty == 1:
-        return 2
-    unfinished = sum(not all(game['projects'].get(f'{field}|{number}', [None]))
-                     for field in game['fields']
-                     for number in range(1, rules.projects_per_industry(game) + 1))
-    return min(3 if difficulty == 2 else 6, max(2, unfinished + 1))
+def forecast_rounds(game, difficulty, *, selling=False):
+    total = len(game['fields']) * rules.projects_per_industry(game)
+    complete = sum(all(slots) for slots in game['projects'].values())
+    baseline = {4: 8, 8: 16, 12: 32, 16: 64}.get(total, total * 2)
+    factor = (1 if selling else 1.25) if difficulty == 1 else 1.125 if difficulty == 2 else (1.25 if selling else 1)
+    return max(1, baseline * factor * (total - complete) / total)
 
 
 def star_rate(game, item):
@@ -41,28 +53,88 @@ def star_rate(game, item):
     return 2 if game['cards'][item[1]]['pile'] == rules.GENERAL else 1
 
 
-def star_buy_value(game, player, item, difficulty):
-    rate = star_rate(game, item)
+def asset_items(kind, item):
+    if kind == 'stake':
+        return [[item[0], card] for card in item[1]]
+    return [item]
+
+
+def forecast_asset_income(game, player, key, rate, rounds, difficulty):
+    income = rate * rounds
+    if difficulty > 1 and game.get('tax_season'):
+        cash = game['players'][player]['coins']
+        income -= rules.tax_on_coins(cash + int(income)) - rules.tax_on_coins(cash)
+    if difficulty == 3:
+        event_squares = sum(rules.board_square(game, i) == 'Life Event Card' for i in range(len(rules.BOARD)))
+        draws_per_round = len(rules.active_players(game)) * event_squares / len(rules.BOARD)
+        field = key.split('|')[0]
+        repairs = sum(event in rules.REPAIR_EVENTS and rules.REPAIR_EVENTS[event][0] == field for event in rules.EVENTS)
+        income -= rounds * draws_per_round * repairs / len(rules.EVENTS)
+        if len(rules.owners(game['projects'].get(key, []))) > 1:
+            transfers = sum(event in ('mine', 'yours') for event in rules.EVENTS)
+            exposure = rounds * draws_per_round * transfers / len(rules.EVENTS)
+            income /= 1 + exposure / 2
+    return max(0, income)
+
+
+def asset_value(game, player, kind, item, difficulty, *, selling=False):
     profile = goal(game, player)
-    forecast = forecast_rounds(game, difficulty)
-    value = rate * forecast
-    if profile == 'net_worth':
-        # Even a late build can win on ownership value at the results screen.
-        value = max(value, rate * {1: 3, 2: 4, 3: rules.PROPERTY_VALUE_ROUNDS}[difficulty])
-    elif profile == 'coins':
-        value -= 1
-    return max(1, value - style_for(game, player))
+    style = style_for(game, player)
+    items = asset_items(kind, item)
+    rounds = forecast_rounds(game, difficulty, selling=selling)
+    stars, _ = rules.star_income_counts(game)
+    estimate = 0
+    for asset in items:
+        rate = star_rate(game, asset)
+        key = asset if isinstance(asset, str) else asset[0]
+        forecast = forecast_asset_income(game, player, key, rate, rounds, difficulty)
+        # Future income is uncertain, and the final result also values ownership.
+        value = .45 * forecast + .55 * rules.PROPERTY_VALUE_ROUNDS * rate
+        if difficulty == 3:
+            owners = rules.owners(game['projects'].get(key, []))
+            if not selling and owners and max(stars[owner] for owner in owners) > stars[player] + 2:
+                value += 1
+        estimate += value
+    preference = -1 if profile == 'coins' else 1 if profile == 'net_worth' else 0
+    bargaining = int(profile == 'terms' and selling)
+    return max(1, round(estimate + preference + bargaining + (style if selling else -style)))
+
+
+def star_buy_value(game, player, item, difficulty):
+    return asset_value(game, player, 'star', item, difficulty)
 
 
 def cash_reserve(game, player, difficulty):
-    if goal(game, player) != 'coins' or not game.get('real_world_costs'):
+    if not game.get('real_world_costs'):
         return 0
-    reserve = difficulty
+    reserve = difficulty if goal(game, player) == 'coins' else 0
     if difficulty > 1:
         upcoming = sum(economy.schedule_for(loan)[0][0] for loan in game.get('loans', [])
                        if loan['borrower'] == player and loan['due'] <= game['round'] + 1)
         reserve = max(reserve, upcoming)
     return reserve
+
+
+def repeated_offer(game, buyer, seller, kind, item, price):
+    prior = game.get('rejected_offers', {}).get(repr([buyer, seller, kind, item]))
+    if not prior or price > prior['price']:
+        return False
+    cash = game['players'][seller]['coins']
+    debt = economy.balances(game, seller)[0]
+    return not (style_for(game, buyer) > 0 and (cash < prior['cash'] or debt > prior['debt'])
+                and cash < debt)
+
+
+def purchase_bid(game, buyer, seller, kind, item, difficulty, *, counter=False):
+    balance = game['players'][buyer]['coins'] - cash_reserve(game, buyer, difficulty)
+    value = (incoming_skill_value(game, buyer, item, difficulty) - style_for(game, buyer) if kind == 'skill'
+             else asset_value(game, buyer, kind, item, difficulty))
+    if counter:
+        return max(1, min(balance, value))
+    concession = 1 + int(difficulty == 3) + int(goal(game, buyer) == 'terms')
+    if kind != 'skill':
+        value = min(round(value * .8), max(1, balance * 2 // 3))
+    return max(1, min(balance, value - concession))
 
 
 def current_skill_progress(game, cards, field):
@@ -117,6 +189,19 @@ def build_value(game, player, placements, difficulty):
         score -= max(0, cost + cash_reserve(game, player, difficulty) - cash) * .35
     elif profile == 'terms' and share != rules.PROJECT_SIZE:
         score += (share - 2) * .75
+    if difficulty > 1 and share < rules.PROJECT_SIZE:
+        stars, _ = rules.star_income_counts(game)
+        score += max(0, -style) * (1 if share == 2 else 0)
+        if profile == 'net_worth':
+            score += min(2, stars[player] / 4) * (share - 1)
+        if difficulty == 3:
+            partner = next((p for p in rules.active_players(game) if p != player
+                            and any(card in rules.hand(game, p) for _, card in placements)), None)
+            if partner is not None and style > 0 and stars[partner] > stars[player]:
+                score -= 1 + int(share == 1)
+            remaining = len(game['fields']) * rules.projects_per_industry(game) - sum(all(row) for row in game['projects'].values())
+            if remaining == 1 and profile == 'coins' and game.get('real_world_costs'):
+                score += 1 if game['players'][player]['coins'] >= max(p['coins'] for p in game['players']) else -2
     return score
 
 
@@ -155,19 +240,17 @@ def choose_action(game, player, difficulty, random):
             and any(available_build(game, player, key) for key in rules.project_keys(game))):
         if difficulty > 1 or available['draw'] or random.random() < .8:
             return 'build', None
-    if difficulty > 1 and not available['trade'] and game.get('computer_trade_turn') != game['turn']:
+    if not available['trade'] and game.get('computer_trade_turn') != game['turn']:
         legal_options = rules.trade_options(game, player, True)
         options = [option[1] for _, option in legal_options
                    if option[0] == 'request_skill']
         if options:
             value = max(incoming_skill_value(game, player, card, difficulty) for card in options)
             worst = min((card_value(game, player, card) for card in rules.hand(game, player)), default=99)
-            if value >= 4 and (value > worst or rules.can_buy_skill(game, player)):
+            if value >= (5 if difficulty == 1 else 4) and (value > worst or rules.can_buy_skill(game, player)):
                 return 'trade', None
-        if difficulty == 3 and any(option[0] == 'price_skill_or_star' and option[3] == 'star'
-                                   and star_buy_value(game, player, option[4], difficulty) >= 4
-                                   and game['players'][player]['coins'] > cash_reserve(game, player, difficulty)
-                                   for _, option in legal_options):
+        if any(option[0] in ('price_skill_or_star', 'buyout_menu') and option[3] in ('star', 'stake')
+               and option_score(game, player, option, difficulty) >= 2 for _, option in legal_options):
             return 'trade', None
     return ('draw', None) if not available['draw'] else ('pass', None)
 
@@ -175,22 +258,13 @@ def choose_action(game, player, difficulty, random):
 def sale_value(game, seller, kind, item, difficulty):
     style = style_for(game, seller)
     profile = goal(game, seller)
-    if kind == 'star':
-        rate = star_rate(game, item)
-        value = difficulty + 2 + (rate - 1) * difficulty
-        if profile == 'net_worth':
-            value = max(value + 1, star_buy_value(game, seller, item, difficulty))
-        elif profile == 'coins':
-            value -= 1
-        elif profile == 'terms':
-            value += 1
-        return max(1, value + style)
+    if kind in ('star', 'stake'):
+        return asset_value(game, seller, kind, item, difficulty, selling=True)
     return max(1, card_value(game, seller, item) - (3 - difficulty) + style)
 
 
 def counter_target(game, seller, kind, item, difficulty):
-    premium = goal(game, seller) == 'terms' and style_for(game, seller) >= 0
-    return sale_value(game, seller, kind, item, difficulty) + int(premium)
+    return sale_value(game, seller, kind, item, difficulty)
 
 
 def option_score(game, player, option, difficulty):
@@ -206,12 +280,24 @@ def option_score(game, player, option, difficulty):
     if action == 'request_skill':
         return incoming_skill_value(game, player, args[0], difficulty)
     if action == 'consent':
-        return 4 - card_value(game, player, args[2])
-    if action == 'price_skill_or_star':
-        if args[2] == 'star':
+        _, other, outgoing, _ = args
+        score = 4 - card_value(game, player, outgoing)
+        if difficulty > 1:
+            benefit = incoming_skill_value(game, other, outgoing, difficulty)
+            if benefit > 5:
+                score += .35 * max(0, -style)
+                if difficulty == 3 and style >= 0:
+                    score -= 1 + style * .5
+        return score
+    if action in ('price_skill_or_star', 'buyout_menu'):
+        buyer, seller, kind, item = args
+        bid = purchase_bid(game, buyer, seller, kind, item, difficulty)
+        if repeated_offer(game, buyer, seller, kind, item, bid):
+            return -25
+        if kind in ('star', 'stake'):
             budget = game['players'][player]['coins'] - cash_reserve(game, player, difficulty)
-            value = min(budget, star_buy_value(game, player, args[3], difficulty))
-            return value * .65 if value >= 2 else -2
+            value = min(budget, asset_value(game, player, kind, item, difficulty))
+            return value * .65 - int(kind == 'stake') if value >= 2 else -2
         return 1
     if action == 'exchange':
         return 3 - card_value(game, player, args[1])
@@ -231,8 +317,16 @@ def option_score(game, player, option, difficulty):
         alternate = rules.build_counter_sets(game, args[0], args[1], args[2])
         return max(build_value(game, player, row, difficulty) for row in alternate) - 1 + style * .5 + .75 * (profile == 'terms')
     if action == 'trade_do':
-        _, _, incoming, outgoing = args
-        return 5 if outgoing is None else card_value(game, player, incoming, incoming=True) - card_value(game, player, outgoing) - style
+        partner, _, incoming, outgoing = args
+        if outgoing is None:
+            return 5
+        value = incoming_skill_value(game, player, incoming, difficulty) - card_value(game, player, outgoing)
+        if difficulty > 1:
+            other_benefit = incoming_skill_value(game, partner, outgoing, difficulty) - card_value(game, partner, incoming)
+            value += max(0, -style) * max(0, other_benefit) * .3
+            if difficulty == 3 and style >= 0 and other_benefit > 1:
+                value -= other_benefit * (.6 + .25 * style)
+        return value - style
     if action == 'purchase_do':
         buyer, seller, kind, item, price, *_ = args
         if player == seller:
@@ -241,7 +335,7 @@ def option_score(game, player, option, difficulty):
         shortfall = max(0, reserve + price - game['players'][buyer]['coins'])
         if kind == 'skill':
             return incoming_skill_value(game, buyer, item, difficulty) - price - style - shortfall
-        return star_buy_value(game, buyer, item, difficulty) - price - shortfall
+        return asset_value(game, buyer, kind, item, difficulty) - price - shortfall
     if action == 'purchase_counter_price':
         buyer, seller, kind, item, price = args
         desired = counter_target(game, seller, kind, item, difficulty)
@@ -255,9 +349,21 @@ def option_score(game, player, option, difficulty):
                     for _, placements in alternatives), default=-10)
     if action in ('send_purchase_build', 'purchase_build_do'):
         return 4 + build_value(game, player, args[-1], difficulty)
-    if action in ('send_purchase', 'send_counter_price', 'transfer'):
+    if action == 'send_purchase':
+        buyer, seller, kind, item = args
+        price = purchase_bid(game, buyer, seller, kind, item, difficulty)
+        return -25 if repeated_offer(game, buyer, seller, kind, item, price) else 5
+    if action == 'ask_buyout_price':
+        return 2 if profile == 'terms' else 0
+    if action == 'draft_buyout_quote':
+        return 4
+    if action == 'draft_buyer_counter':
+        buyer, seller, kind, item, ask = args
+        value = purchase_bid(game, buyer, seller, kind, item, difficulty, counter=True)
+        return 1 if value < ask and not repeated_offer(game, buyer, seller, kind, item, value) else -25
+    if action in ('send_counter_price', 'send_buyout_quote', 'send_buyer_counter', 'transfer'):
         return 5
-    if action in ('trade_decline', 'build_decline', 'build_counter_decline', 'skip'):
+    if action in ('trade_decline', 'decline_purchase', 'build_decline', 'build_counter_decline', 'skip'):
         return -.2
     return -50
 
@@ -331,14 +437,11 @@ def economy_score(game, player, action, args, style):
 def choose_price(game, option, difficulty):
     action, buyer, seller, kind, item, *extra = option
     balance = game['players'][buyer]['coins']
+    if action == 'send_buyout_quote':
+        return counter_target(game, seller, kind, item, difficulty)
     if action == 'send_counter_price':
         return min(balance, max(extra[0] + 1, counter_target(game, seller, kind, item, difficulty)))
-    style = style_for(game, buyer)
-    profile = goal(game, buyer)
-    value = (incoming_skill_value(game, buyer, item, difficulty) - style if kind == 'skill'
-             else star_buy_value(game, buyer, item, difficulty))
-    bargaining = int(difficulty == 3) + int(profile == 'terms')
-    return max(1, min(balance - cash_reserve(game, buyer, difficulty), value - bargaining))
+    return purchase_bid(game, buyer, seller, kind, item, difficulty, counter=action == 'send_buyer_counter')
 
 
 def computer_move(game):
@@ -362,7 +465,7 @@ def computer_move(game):
         price = None
         if option[0] == 'economy_bid':
             price = pending['price']['minimum']
-        elif pending.get('price') and option[0] in ('send_purchase', 'send_counter_price'):
+        elif pending.get('price') and option[0] in ('send_purchase', 'send_counter_price', 'send_buyout_quote', 'send_buyer_counter'):
             price = choose_price(game, option, difficulty)
         move = dict(move, action='choose', index=index, label=label, price=price)
         if option[0] == 'economy_peer_review':

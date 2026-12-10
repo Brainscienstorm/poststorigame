@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}
+{{ poststori_transition(true) }}
 <main class="results">
   <header><img class="brand" src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori"><p class="confetti">✨ 🏆 ✨</p>
   {% if g.ended_early %}<h1>{{ tr("Game ended early") }}</h1><p>{{ tr('Here’s what you accomplished in {count} turns.', count=g.turn) }}</p>

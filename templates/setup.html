@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}
+{% if not error %}{{ poststori_transition(choose_language_first=not language_chosen) }}{% endif %}
 <main class="setup">
   <nav class="language-picker" aria-label="{{ tr('Choose your language') }}">
     <a href="{{ url_for('choose_language', language='en') }}" lang="en" aria-label="English"{% if language == 'en' %} aria-current="true"{% endif %}><span class="flag flag-en" aria-hidden="true"></span> EN</a>
@@ -13,7 +14,7 @@
       <a href="https://substack.com/@poststori" target="_blank" rel="noopener noreferrer">{{ 'PostStori sur Substack' if language == 'fr' else 'PostStori on Substack' }} ↗</a>
     </nav>
     {% if language == 'fr' %}<p><small>Les contenus de PostStori, dont le livre <em>Swinzy</em>, sont pour l’instant disponibles uniquement en anglais.</small></p>{% endif %}
-    <h1>{{ tr("The Project Game") }}</h1>
+    <h1 tabindex="-1">{{ tr("The Project Game") }}</h1>
     <p>{{ tr("Every skill can build a story!") }}</p>
     {{ guide_link() }}
   </header>
@@ -38,6 +39,13 @@
             {% endfor %}
           </select>
         </label>
+        {% for preset, description in computer_descriptions.items() %}
+        {% set x,y = computer_portraits[preset] %}
+        <div class="cpu-profile" data-preset="{{ preset }}">
+          <span class="cpu-portrait" style="--portrait-x:{{ x }}%;--portrait-y:{{ y }}%" aria-hidden="true"></span>
+          <p>{{ tr(description) }}</p>
+        </div>
+        {% endfor %}
         <div class="cpu-style" role="group" aria-label="{{ tr('Computer play style') }}">
           <span aria-hidden="true">{{ tr('Collaborative') }}</span>
           <div class="cpu-style-dots">

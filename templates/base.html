@@ -12,6 +12,35 @@
 <a class="guide-link" href="{{ url_for('static', filename='guides/poststori-' ~ language ~ '.pdf') }}"
    target="_blank" rel="noopener" aria-label="{{ tr('How to Play PDF opens in a new tab') }}">{{ tr('How to Play') }}</a>
 {% endmacro %}
+{% macro poststori_transition(reveal=false, choose_language_first=false) %}
+{% if choose_language_first %}
+<dialog class="poststori-transition" data-poststori-transition="language" aria-labelledby="transition-title">
+  <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
+  <h1 id="transition-title">Choose your language <span lang="fr">· Choisis ta langue</span></h1>
+  <nav class="language-picker" aria-labelledby="transition-title">
+    <a href="{{ url_for('choose_language', language='en') }}" lang="en"><span class="flag flag-en" aria-hidden="true"></span> English</a>
+    <a href="{{ url_for('choose_language', language='fr') }}" lang="fr"><span class="flag flag-fr" aria-hidden="true"></span> Français</a>
+  </nav>
+</dialog>
+{% else %}
+<dialog class="poststori-transition" data-poststori-transition="{{ 'results' if reveal else 'welcome' }}" aria-labelledby="transition-title">
+  <img src="{{ url_for('static', filename='Logo.png') }}" alt="PostStori">
+  <h1 id="transition-title">
+    {% if reveal %}{{ 'Les trophées arrivent' if language == 'fr' else 'Getting your trophies ready…' }}
+    {% else %}{{ 'Bienvenue chez PostStori' if language == 'fr' else 'Welcome to PostStori' }}{% endif %}
+  </h1>
+  <p>
+    {% if reveal %}
+      {{ 'Découvrez les Storis de PostStori et des activités éducatives pour apprendre en faisant et en parler en famille.' if language == 'fr' else 'Discover PostStori Storis and educational activities that encourage kids to learn by doing and give your family something to talk about together.' }}
+    {% else %}
+      {{ 'Un moment que petits et grands ont envie de partager. Négociez, construisez et riez ensemble.' if language == 'fr' else 'Something kids and grown-ups can enjoy together. Make deals, build projects, and laugh along the way.' }}
+    {% endif %}
+  </p>
+  <div class="poststori-progress" aria-hidden="true"><span></span></div>
+</dialog>
+{% endif %}
+{% endmacro %}
 {% block content %}{% endblock %}
+<script defer src="{{ url_for('static', filename='poststori-transition.js') }}"></script>
 </body>
 </html>

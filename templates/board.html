@@ -77,7 +77,13 @@
 {% endmacro %}
 {% macro player_panel(person, index, active=false, side='') %}
 <section class="player-panel {{ side }}{% if active %} active{% endif %}">
-  <div class="player-title"><span class="avatar p{{ index }}">{{ characters[person.character] }}</span><div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ tr('{count} move left' if g.actions == 1 else '{count} moves left', count=g.actions) }}{% elif not person.computer %}{{ tr('Your turn') }}{% endif %}</span>{% else %}<span>{{ tr('{count} skills', count=person.hand|length) }}</span>{% endif %}</div></div>
+  <div class="player-title">
+    {% if person.computer and person.name in computer_portraits %}
+      {% set x,y = computer_portraits[person.name] %}
+      <span class="avatar cpu-portrait p{{ index }}" style="--portrait-x:{{ x }}%;--portrait-y:{{ y }}%" aria-hidden="true"></span>
+    {% else %}<span class="avatar p{{ index }}">{{ characters[person.character] }}</span>{% endif %}
+    <div><h2>{{ person.name }}</h2>{% if active %}<span>{% if g.phase == 'actions' %}{{ tr('{count} move left' if g.actions == 1 else '{count} moves left', count=g.actions) }}{% elif not person.computer %}{{ tr('Your turn') }}{% endif %}</span>{% else %}<span>{{ tr('{count} skills', count=person.hand|length) }}</span>{% endif %}</div>
+  </div>
   <span class="coin-balance">🪙 {{ person.coins }}{% if person.computer %} · {{ tr('Computer') }} · {{ tr(['Easy', 'Medium', 'Hard'][person.computer - 1]) }}{% endif %}</span>
   {% if not active %}<details class="peek"><summary>{{ tr("Skills") }}</summary>{% endif %}
   {% set can_request = not active and not controls.trade and (g.players[g.active].hand or g.players[g.active].coins and g.players[g.active].hand|length < 6) %}
@@ -320,7 +326,16 @@
     <h2 id="prompt-title">{{ msg(g.prompt.title) }}</h2>
     {% if learning.prompt %}
     <p class="learning-choice">
-      {% if learning.prompt == 'make_room_random' %}{{ tr('Choose a card to return. Then you can draw.') }}
+      {% if 'buyout_menu' in learning.prompt_actions %}{{ tr('Buy a share to get one star. Buy out an owner to purchase all their stars in one project. You can make one deal per turn.') }}
+      {% elif 'ask_buyout_price' in learning.prompt_actions %}{{ tr('Make an offer if you have a price in mind, or ask the seller what they want. Either uses your Trade action. Back lets you choose a different trade.') }}
+      {% elif 'draft_buyout_quote' in learning.prompt_actions %}{{ tr('Name a price to sell your entire stake in this project, or decline to keep it.') }}
+      {% elif 'draft_buyer_counter' in learning.prompt_actions %}{{ tr('Accept the seller’s price, decline, or make one counteroffer. The seller then accepts or declines.') }}
+      {% elif 'purchase_counter_price' in learning.prompt_actions and (g.prompt.star_offer or g.prompt.stake_offer) %}{{ tr('Review the ownership and income. Accept the offer, decline, or name one different price.') }}
+      {% elif g.prompt.price and (g.prompt.star_offer or g.prompt.stake_offer) %}{{ tr('Enter the total price in whole coins. Check the project statement, then send your price or go back.') }}
+      {% elif g.prompt.star_offer or g.prompt.stake_offer %}{{ tr('Check the price and the statement. Accept to exchange the coins and ownership, or decline to keep things as they are.') }}
+      {% elif g.prompt.loan_form %}{{ tr('Enter the amount, loan price, and repayment rounds. Review the payment schedule before sending.') }}
+      {% elif g.prompt.loan_summary %}{{ tr('Check the amount borrowed, total to repay, and payments before you decide.') }}
+      {% elif learning.prompt == 'make_room_random' %}{{ tr('Choose a card to return. Then you can draw.') }}
       {% elif learning.prompt == 'keep' %}{{ tr('Choose one of the two cards to keep. The other goes back.') }}
       {% elif learning.prompt in ('trade_do', 'purchase_do', 'purchase_build_do', 'build_do', 'build_counter_do') and not g.prompt.project %}{{ tr('The buttons below show how you can respond. Read the offer before you choose.') }}
       {% elif g.prompt.price %}{{ tr('Enter the number of coins you want to offer, then send it or cancel.') }}
@@ -359,6 +374,17 @@
         {{ project_statement(property) }}
         {% for star in property.stars if star.card != card %}{{ star_statement(star) }}{% endfor %}
       </details>
+    {% endif %}
+    {% endif %}
+    {% if g.prompt.stake_offer %}
+    {% set project_key, stake_cards = g.prompt.stake_offer %}
+    {% set property = project_statements.get(project_key) %}
+    {% if property %}
+    <details class="star-statement">
+      <summary>{{ tr('View project statement') }}</summary>
+      {{ project_statement(property) }}
+      {% for star in property.stars if star.card in stake_cards %}{{ star_statement(star) }}{% endfor %}
+    </details>
     {% endif %}
     {% endif %}
     {% if g.prompt.loan_summary %}

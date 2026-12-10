@@ -429,13 +429,17 @@ def trade_options(game, player, gifts):
                 options.append([f"Give a skill to {person['name']}", ['gift_target', target]])
     if gifts and game['players'][player]['coins'] > 0:
         for key, slots in game['projects'].items():
-            if all(slots) and player in owners(slots):
+            if all(slots):
                 for slot in slots:
                     seller = slot['owner']
                     if seller != player and seller != economy.BANK:
                         item = [key, slot['card']]
-                        options.append([f'Buy {deal_item(game, "star", item)} from {name(game, seller)}',
+                        options.append([f'Buy a share · {deal_item(game, "star", item)} · {name(game, seller)}',
                                         ['price_skill_or_star', player, seller, 'star', item]])
+                for seller in sorted(owners(slots) - {player}):
+                    cards = [slot['card'] for slot in slots if slot['owner'] == seller]
+                    options.append([f'Buy out an owner · {project_name(key)} · {name(game, seller)} · {len(cards)} ★',
+                                    ['buyout_menu', player, seller, 'stake', [key, cards]]])
     if gifts and game.get('real_world_costs'):
         options.extend(economy.loan_choices(game, player))
     return options
@@ -581,6 +585,8 @@ def finish_if_complete(game):
 DEAL_ACTIONS = {
     'price_skill_or_star', 'send_purchase', 'purchase_counter_price', 'send_counter_price',
     'purchase_do', 'purchase_build', 'send_purchase_build', 'purchase_build_do',
+    'buyout_menu', 'ask_buyout_price', 'draft_buyout_quote', 'send_buyout_quote',
+    'draft_buyer_counter', 'send_buyer_counter', 'decline_purchase',
 }
 
 
@@ -594,7 +600,25 @@ def deal_item(game, kind, item):
     if isinstance(item, str):
         return f'one star in {project_name(item)}'
     key, card = item
+    if kind == 'stake':
+        return f'{len(card)} stars in {project_name(key)}'
     return f'{skill(game, card)} star in {project_name(key)}'
+
+
+def sale_stake(game, seller, item):
+    key, cards = item
+    slots = game['projects'].get(key)
+    owned = [slot for slot in slots if slot['owner'] == seller] if slots and all(slots) else []
+    require(owned and [slot['card'] for slot in owned] == cards, 'That ownership stake is no longer available.')
+    return owned
+
+
+def remember_offer(game, buyer, seller, kind, item, price):
+    if not game['players'][buyer].get('computer'):
+        return
+    key = repr([buyer, seller, kind, item])
+    debt = economy.balances(game, seller)[0]
+    game.setdefault('rejected_offers', {})[key] = dict(price=price, cash=game['players'][seller]['coins'], debt=debt)
 
 
 def sale_star(game, seller, item):
@@ -622,9 +646,51 @@ def deal_option(game, action, args, price):
         key, slot = sale_star(game, seller, item)
         item = [key, slot['card']]
         args = [buyer, seller, kind, item, *extra]
+    if kind == 'stake':
+        sale_stake(game, seller, item)
+        require(buyer != seller)
     people = [name(game, buyer), name(game, seller)]
     item_name = deal_item(game, kind, item)
-    if action == 'price_skill_or_star':
+    base = args[:4]
+    if action == 'buyout_menu':
+        prompt(game, f'{people[0]}, buy out an owner?', [
+            ['Make an offer', ['price_skill_or_star', *base]],
+            ['Ask for a price', ['ask_buyout_price', *base]],
+            ['Back', ['buyout_back']],
+        ], f'{people[1]} · {item_name}', actor=buyer)
+    elif action == 'ask_buyout_price':
+        spend(game, 'trade')
+        record_initial_offer(game, buyer)
+        prompt(game, f'{people[1]}, name a price?', [
+            ['Name a price', ['draft_buyout_quote', *base]],
+            ['Decline', ['trade_decline', seller]],
+        ], item_name, actor=seller)
+    elif action in ('draft_buyout_quote', 'draft_buyer_counter'):
+        actor = seller if action == 'draft_buyout_quote' else buyer
+        target = 'send_buyout_quote' if action == 'draft_buyout_quote' else 'send_buyer_counter'
+        offer_price(game, f'{name(game, actor)}, name your price', target, args, item_name,
+                    game['players'][buyer]['coins'] if actor == buyer else None, actor=actor)
+    elif action in ('send_buyout_quote', 'send_buyer_counter'):
+        counter = action == 'send_buyer_counter'
+        require(isinstance(price, int) and price > 0, 'Enter a price of at least 1 coin.')
+        cash = game['players'][buyer]['coins']
+        require(not counter or price <= cash, 'You do not have enough coins.')
+        actor = seller if counter else buyer
+        options = [['Decline', ['decline_purchase', *base, price, actor]]]
+        if price <= cash:
+            options.insert(0, ['Accept', ['purchase_do', *base, price]])
+        if not counter and cash > 0:
+            options.insert(-1, ['Counter with a price', ['draft_buyer_counter', *base, price]])
+        if counter:
+            game['players'][buyer]['counters'] += 1
+        prompt(game, f'{name(game, actor)}, do you accept?', options,
+               f'{name(game, buyer if counter else seller)} offers {price} coins for {item_name}.', actor=actor)
+    elif action == 'decline_purchase':
+        amount, actor = extra
+        if actor == seller:
+            remember_offer(game, buyer, seller, kind, item, amount)
+        log(game, f'{name(game, actor)} declined the offer.', 'trade_declined')
+    elif action == 'price_skill_or_star':
         coins = game['players'][buyer]['coins']
         offer_price(game, f'{people[0]}, offer coins', 'send_purchase', args,
                     f'Buy {item_name} from {people[1]}. You have {coins} coins.', coins)
@@ -638,7 +704,7 @@ def deal_option(game, action, args, price):
         builds = list(purchase_build_sets(game, buyer, seller, item)) if kind == 'skill' else []
         if builds:
             options.append(['Counter with Build together', ['purchase_build', *args, price]])
-        options.append(['Decline', ['trade_decline', seller]])
+        options.append(['Decline', ['decline_purchase', *base, price, seller]])
         prompt(game, f'{people[1]}, do you accept?', options,
                f'{people[0]} offers {price} coins for {item_name}.', actor=seller)
     elif action == 'purchase_counter_price':
@@ -647,6 +713,7 @@ def deal_option(game, action, args, price):
     elif action == 'send_counter_price':
         require(isinstance(price, int) and price > 0, 'Enter a price of at least 1 coin.')
         game['players'][seller]['counters'] += 1
+        remember_offer(game, buyer, seller, kind, item, extra[0])
         coins = game['players'][buyer]['coins']
         options = [['Decline', ['trade_decline', buyer]]]
         if price <= coins:
@@ -676,6 +743,8 @@ def deal_option(game, action, args, price):
         complete_build(game, key, placements, seller, prepaid=True)
     if kind == 'star' and game['prompt']:
         game['prompt']['star_offer'] = item
+    if kind == 'stake' and game['prompt']:
+        game['prompt']['stake_offer'] = item
 
 
 def describe_build(game, buyer, seller, key, placements):
@@ -697,12 +766,14 @@ def buy(game, buyer, seller, kind, item, amount):
                 'The skill must still be available and you need room in your hand.')
         hand(game, seller).remove(item)
         hand(game, buyer).append(item)
-    else:
+    elif kind == 'star':
         key, slot = sale_star(game, seller, item)
-        require(buyer in owners(game['projects'][key]),
-                'You can buy a star only in a project you share.')
         item = [key, slot['card']]
         star_finances.transfer(game, slot, buyer, 'Star purchase', price=amount)
+    else:
+        slots = sale_stake(game, seller, item)
+        for slot in slots:
+            star_finances.transfer(game, slot, buyer, 'Star purchase', price=Fraction(amount, len(slots)))
     game['players'][buyer]['coins'] -= amount
     game['players'][seller]['coins'] += amount
     log(game, f'{name(game, buyer)} paid {name(game, seller)} {amount} coins for '
@@ -734,14 +805,18 @@ def pay_players(game):
                   f"(1 for playing + {stars[p]} for stars + {general} for general skills).")
 
 
+def tax_on_coins(coins):
+    return (max(0, min(coins, 50) - 10) // 10
+            + 2 * (max(0, min(coins, 100) - 50) // 10)
+            + 3 * (max(0, coins - 100) // 10))
+
+
 def collect_tax(game):
     if not game.get('tax_season'):
         return
     person = game['players'][game['active']]
     coins = person['coins']
-    tax = (max(0, min(coins, 50) - 10) // 10
-           + 2 * (max(0, min(coins, 100) - 50) // 10)
-           + 3 * (max(0, coins - 100) // 10))
+    tax = tax_on_coins(coins)
     if tax:
         person['coins'] -= tax
         log(game, f'{person["name"]} paid {tax} coins in taxes.')
@@ -764,7 +839,9 @@ def apply_option(game, option, price=None, loan_terms=None):
     action, *args = option
     if action == 'skip':
         return
-    if action.startswith('economy_'):
+    if action == 'buyout_back':
+        trade_prompt(game)
+    elif action.startswith('economy_'):
         economy.apply(game, action, args, price, loan_terms)
     elif action in DEAL_ACTIONS:
         deal_option(game, action, args, price)
@@ -1045,7 +1122,8 @@ def command(game, action, index=None, card=None, price=None, loan_terms=None):
         option = options[index][1]
         game['prompt'] = None
         apply_option(game, option, price, loan_terms)
-        if game['prompt'] and option[0] in ('request_skill', 'gift_target', 'price_skill_or_star'):
+        if game['prompt'] and option[0] in ('request_skill', 'gift_target', 'price_skill_or_star',
+                                             'draft_buyout_quote', 'draft_buyer_counter'):
             game['prompt']['back'] = previous
     elif action == 'choice_back':
         require(game['prompt'] and game['prompt'].get('back'))
@@ -1074,10 +1152,13 @@ def command(game, action, index=None, card=None, price=None, loan_terms=None):
 
 
 def learning_options(game, available):
-    if not game['players'][game['active']].get('learning'):
+    pending = game['prompt']
+    actor = pending.get('actor', game['active']) if pending else game['active']
+    if not game['players'][actor].get('learning'):
         return {}
     if game['prompt']:
-        return {'prompt': game['prompt']['options'][0][1][0]}
+        actions = [option[0] for _, option in pending['options']]
+        return {'prompt': actions[0], 'prompt_actions': actions}
     if game['phase'] != 'actions':
         return {'phase': game['phase']}
     player = game['active']

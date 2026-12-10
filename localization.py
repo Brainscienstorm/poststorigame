@@ -10,6 +10,30 @@ FRENCH = dict(line.split('|', 1) for line in """
 The Project Game|Le jeu des projets
 Real-World Costs|Coûts réels
 Finances|Finances
+Buy a share|Acheter une étoile
+Buy out an owner|Racheter les parts d’un joueur
+Make an offer|Faire une offre
+Ask for a price|Demander un prix
+Name a price|Proposer un prix
+That ownership stake is no longer available.|Ces parts ne sont plus disponibles.
+Buy a share to get one star. Buy out an owner to purchase all their stars in one project. You can make one deal per turn.|Achète une part pour obtenir une étoile, ou rachète toutes les étoiles d’un joueur dans un projet. Tu peux faire une transaction par tour.
+Make an offer if you have a price in mind, or ask the seller what they want. Either uses your Trade action. Back lets you choose a different trade.|Fais une offre si tu as un prix en tête, ou demande le prix au vendeur. Les deux utilisent ton action Échanger. Retour permet de choisir un autre échange.
+Name a price to sell your entire stake in this project, or decline to keep it.|Propose un prix pour toutes tes parts de ce projet ou refuse pour les garder.
+Accept the seller’s price, decline, or make one counteroffer. The seller then accepts or declines.|Accepte le prix, refuse ou fais une seule contre-offre. Le vendeur accepte ou refuse ensuite.
+Review the ownership and income. Accept the offer, decline, or name one different price.|Vérifie les parts et les revenus. Accepte, refuse ou propose un autre prix.
+Enter the total price in whole coins. Check the project statement, then send your price or go back.|Saisis le prix total en pièces entières. Consulte le bilan, puis envoie ton prix ou reviens en arrière.
+Check the price and the statement. Accept to exchange the coins and ownership, or decline to keep things as they are.|Vérifie le prix et le bilan. Accepte pour échanger les pièces et les parts ou refuse pour les garder.
+Enter the amount, loan price, and repayment rounds. Review the payment schedule before sending.|Saisis le montant, le coût et le nombre de tours. Vérifie l’échéancier avant d’envoyer.
+Check the amount borrowed, total to repay, and payments before you decide.|Vérifie le montant emprunté, le total à rembourser et les paiements avant de décider.
+I like a good deal that leaves me with coins to spare.|J’aime les bonnes affaires qui me laissent des pièces en réserve.
+I look for the skill I’m missing so I can build and earn stars.|Je cherche la compétence qui me manque pour construire et gagner des étoiles.
+If I like your offer, I might still ask if you can make it a little better.|Même si ton offre me plaît, je pourrais te demander un peu mieux.
+I look for trades that help me build my next project and grow what I own.|Je cherche des échanges pour construire mon prochain projet et gagner des parts.
+I’ll spend on a good deal, but I keep some coins ready for my next move.|Je dépense pour une bonne affaire et je garde des pièces pour mon prochain coup.
+I look at what we can each build after a trade and use that to bargain.|Je regarde ce que chacun peut construire après un échange pour mieux négocier.
+I figure out how much you need what I have before I name my price.|Je regarde à quel point tu as besoin de ce que j’ai avant de fixer mon prix.
+I watch what’s coming due and decide when it pays to spend or keep my coins.|Je surveille les paiements à venir pour décider quand dépenser ou garder mes pièces.
+I look at what everyone owns and what could go wrong before I buy or build.|Je regarde les parts de chacun et les risques avant d’acheter ou de construire.
 Owner|Propriétaire
 Total cost|Coût total
 Total gains|Gains totaux
@@ -386,6 +410,9 @@ def translate(language, message, **values):
 # Saved prompts and history contain rendered English text. Match whole messages
 # so player names can stay untouched while their card and project labels change.
 MESSAGE_PATTERNS = """
+{name}, buy out an owner?|{name}, veux-tu racheter les parts d’un joueur ?
+{name}, name a price?|{name}, veux-tu proposer un prix ?
+{count} stars in {item}|{count} étoile(s) dans {item}
 {item} star in {other}|étoile {item} dans {other}
 Buy {item} from {name}|Acheter {item} à {name}
 {name} leaves the table.|{name} quitte la table.

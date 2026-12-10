@@ -11,7 +11,7 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 import game as rules
 from economy import statement
 import star_finances
-from computer import PRESETS, apply_computer_move, computer_move
+from computer import DESCRIPTIONS, PORTRAITS, PRESETS, apply_computer_move, computer_move
 from localization import LANGUAGES, localized_message, translator
 
 
@@ -27,7 +27,8 @@ def create_app(save_path=None, developer=False):
                                  skill=rules.skill, requirements=rules.requirements,
                                  project_size=rules.PROJECT_SIZE, build_requirements=rules.build_requirements,
                                  projects_per_industry=rules.projects_per_industry, field_complete=rules.field_complete,
-                                 computer_presets=PRESETS, player_name=rules.name, format_coins=star_finances.format_coins)
+                                 computer_presets=PRESETS, computer_descriptions=DESCRIPTIONS, computer_portraits=PORTRAITS,
+                                 player_name=rules.name, format_coins=star_finances.format_coins)
 
     @app.after_request
     def no_cache(response):
@@ -84,7 +85,8 @@ def create_app(save_path=None, developer=False):
                       msg=lambda text: localized_message(language, text))
         if state is None:
             return render_template('setup.html', error=error, setup_token=setup_token,
-                                   form=form or {}, developer=developer, **locale)
+                                   form=form or {}, developer=developer,
+                                   language_chosen=request.cookies.get('poststori_language') in LANGUAGES, **locale)
         if state['phase'] == 'finished':
             return render_template('results.html', g=state, results=rules.award_results(state),
                                    metrics=rules.playtest_metrics(state) if developer else None, **locale)
