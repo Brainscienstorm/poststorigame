@@ -7,7 +7,6 @@ LANGUAGES = ('en', 'fr')
 
 # These names are presentation only. Game fields and cards retain their original IDs.
 FRENCH = dict(line.split('|', 1) for line in """
-The Project Game|Le jeu des projets
 Real-World Costs|Coûts réels
 Finances|Finances
 A moment to celebrate what each player did well|Un moment pour célébrer le point fort de chacun
